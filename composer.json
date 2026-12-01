@@ -1,0 +1,20 @@
+{
+    "name": "redemc-assessment/contact-manager",
+    "description": "Technical assessment contact manager",
+    "type": "project",
+    "require": {
+        "php": "~8.4.0",
+        "ext-pdo": "*",
+        "ext-pdo_mysql": "*"
+    },
+    "autoload": {
+        "psr-4": {
+            "App\\": "src/"
+        }
+    },
+    "config": {
+        "sort-packages": true,
+        "allow-plugins": {}
+    },
+    "license": "proprietary"
+}
