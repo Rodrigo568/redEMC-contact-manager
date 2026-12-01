@@ -1,0 +1,84 @@
+Casos de uso e interacciones
+===========================
+
+Actor: visitante de la demo. Los casos describen el comportamiento previsto, no funcionalidades ya implementadas.
+
+Caso de uso 01: Registrar contacto
+----------------------------------
+
+Precondición: formulario disponible. El usuario proporciona nombre, email y opcionalmente teléfono. El cliente valida y envía los datos por AJAX; el servidor valida nuevamente y persiste en MySQL. El resultado exitoso devuelve el contacto creado, limpia el formulario y actualiza el listado en la primera página.
+
+Flujos alternativos: campos inválidos, email o teléfono duplicado, error interno, error de red y alta exitosa con fallo posterior de actualización. Mantener datos ante rechazo del alta; si el resultado del POST es incierto, no reenviar automáticamente y ofrecer consultar el listado antes de reintentar.
+
+```mermaid
+sequenceDiagram
+    actor U as Usuario
+    participant V as UI jQuery
+    participant C as Controller
+    participant S as Service
+    participant R as Repository
+    participant D as MySQL
+    U->>V: Enviar formulario
+    V->>V: Validar entradas
+    alt Validación de cliente fallida
+        V-->>U: Mostrar errores y conservar datos
+    else Validación de cliente exitosa
+        V->>C: POST /api/contacts
+        C->>S: Procesar datos
+        S->>S: Validar en servidor
+        alt Datos inválidos
+            S-->>C: Errores por campo
+            C-->>V: 422 + errores
+            V-->>U: Mostrar errores y conservar datos
+        else Datos válidos
+            S->>R: Crear contacto
+            R->>D: INSERT parametrizado
+            alt Conflicto UNIQUE
+                D-->>R: Violación de unicidad
+                R-->>S: Conflicto por campo
+                S-->>C: Error de duplicado
+                C-->>V: 409 + errores por campo
+                V-->>U: Mostrar error y conservar datos
+            else Fallo de persistencia
+                D-->>R: Error de base de datos
+                R-->>S: Excepción
+                S-->>C: Error interno
+                C-->>V: 500 + mensaje genérico
+                V-->>U: Informar error y conservar datos
+            else Contacto creado
+                D-->>R: Inserción exitosa
+                R-->>S: Contacto persistido
+                S-->>C: Contacto
+                C-->>V: 201 + contacto
+                V-->>U: Confirmar alta y limpiar formulario
+                V->>C: GET /api/contacts?page=1
+                C->>S: Consultar contactos
+                S->>R: Obtener listado
+                R->>D: SELECT paginado
+                alt Consulta exitosa
+                    D-->>R: Registros
+                    R-->>S: Listado
+                    S-->>C: Listado
+                    C-->>V: 200 + datos y paginación
+                    V-->>U: Mostrar listado actualizado
+                else Consulta fallida
+                    D-->>R: Error
+                    R-->>S: Excepción
+                    S-->>C: Error interno
+                    C-->>V: 500 + mensaje genérico
+                    V-->>U: Alta confirmada; reintentar solo consulta
+                end
+            end
+        end
+    end
+```
+
+Caso de uso 02: Consultar contactos
+----------------------------------
+
+El visitante abre la aplicación o cambia de página. La interfaz solicita hasta ocho contactos, renderiza los resultados y actualiza los controles de paginación sin recargar. Si no hay resultados, muestra un estado vacío. Si falla la consulta, informa el problema y permite reintentar.
+
+Caso de uso 03: Buscar contactos (mejora propuesta)
+--------------------------------------------------
+
+El visitante introduce un término. La interfaz vuelve a la primera página, espera un breve intervalo antes de consultar y descarta respuestas obsoletas. El servidor busca por nombre, email o teléfono y pagina resultados. Limpiar la búsqueda restaura el listado general.
