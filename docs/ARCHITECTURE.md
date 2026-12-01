@@ -30,6 +30,13 @@ flowchart TD
 
 Dependencias mediante constructor y composición centralizada. Se aplicará SOLID de forma proporcional: una responsabilidad por componente, contratos pequeños y dependencias sobre interfaces cuando permitan sustitución o testing. Evitar interfaces y capas sin utilidad concreta.
 
+Validación de contactos
+-----------------------
+
+`ContactValidator` valida todos los campos y devuelve un `CreateContactData` de solo lectura. Usa `intl` para normalizar el nombre a NFC y `mbstring` para medir su longitud en UTF-8. Si hay datos inválidos, `ContactValidationException` reúne los mensajes públicos en español por campo y conserva un diagnóstico fijo en inglés.
+
+`ContactService` recibe el contrato `ContactRepository` por constructor y solicita el alta una vez validado el DTO. También delega la paginación en el repositorio. La composición HTTP de la API abrirá PDO al ejecutar una operación de persistencia.
+
 Base HTTP
 ---------
 

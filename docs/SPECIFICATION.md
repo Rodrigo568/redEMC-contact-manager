@@ -20,9 +20,9 @@
 
 ## Decisiones de validación y comportamiento
 
-- Nombre: hasta 150 caracteres; recortar espacios exteriores, rechazar tabs, saltos de línea y signos. Aceptar letras Unicode; probar caracteres acentuados en ambas implementaciones.
-- Email: hasta 254 caracteres, parte local de hasta 64; formato ASCII convencional con dominio de etiquetas válidas y al menos un punto. Rechazar espacios y puntos consecutivos en la parte local. Normalizar a minúsculas; no modificar puntos ni etiquetas con +. No se promete compatibilidad con todas las formas RFC ni verificación de existencia del buzón.
-- Teléfono: ausente, null o cadena vacía se guardan como NULL. No recortar espacios ni transformar el formato ingresado.
+- El nombre se recorta únicamente en sus extremos y solo para el espacio ASCII (U+0020). Se normaliza a Unicode NFC para que las formas equivalentes de letras acentuadas y ñ se traten igual. Después debe contener de 1 a 150 puntos de código y admitir solo letras Unicode y espacios ASCII internos. Se rechazan las marcas combinantes que permanezcan tras NFC, los tabs, los saltos de línea y los signos.
+- El email admite hasta 254 caracteres ASCII y una parte local de hasta 64. La parte local usa el formato dot-atom, con puntos únicamente entre segmentos. El dominio requiere al menos un punto y etiquetas de hasta 63 caracteres formadas por letras, dígitos o guiones interiores. Se rechazan los espacios. El email completo se guarda en minúsculas y conserva los puntos y las etiquetas con +. La validación se limita a la sintaxis.
+- Si el teléfono está ausente, es null o es la cadena vacía, se guarda como NULL. Cualquier otro valor debe ser una cadena de nueve dígitos ASCII que empiece por 09, sin recortar ni transformar lo ingresado.
 - Rechazar tipos incorrectos y limitar tamaño de solicitudes. Las validaciones de cliente no sustituyen al servidor.
 - Orden: fecha de creación descendente e identificador descendente como desempate. Fecha UTC, presentación local de Uruguay.
 - Al registrar, volver a la primera página y limpiar búsqueda activa, si existe, informando al usuario. Si falla la actualización del listado después de guardar, informar que el registro se creó y permitir reintentar la consulta sin repetir el POST.

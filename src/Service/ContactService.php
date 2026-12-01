@@ -1,0 +1,54 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Service;
+
+use App\Exception\ContactValidationException;
+use App\Exception\DuplicateEmailException;
+use App\Exception\DuplicatePhoneException;
+use App\Model\Contact;
+use App\Repository\ContactRepository;
+use App\Validator\ContactValidator;
+use InvalidArgumentException;
+use RuntimeException;
+use SensitiveParameter;
+
+final readonly class ContactService
+{
+    public function __construct(
+        private ContactRepository $repository,
+        private ContactValidator $validator,
+    ) {
+    }
+
+    /**
+     * @param array<array-key, mixed> $fields Raw contact fields.
+     * @throws ContactValidationException If one or more fields are invalid.
+     * @throws DuplicateEmailException If the email is already registered.
+     * @throws DuplicatePhoneException If the phone is already registered.
+     * @throws RuntimeException If normalization or persistence fails.
+     */
+    public function register(#[SensitiveParameter] array $fields): Contact
+    {
+        $contact = $this->validator->validate($fields);
+
+        return $this->repository->create($contact->name, $contact->email, $contact->phone);
+    }
+
+    /**
+     * @return array{
+     *     contacts: list<Contact>,
+     *     page: positive-int,
+     *     pageSize: 8,
+     *     total: non-negative-int,
+     *     totalPages: non-negative-int
+     * }
+     * @throws InvalidArgumentException If the page is less than 1.
+     * @throws RuntimeException If the query fails.
+     */
+    public function paginate(int $page): array
+    {
+        return $this->repository->paginate($page);
+    }
+}

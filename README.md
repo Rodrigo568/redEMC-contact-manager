@@ -3,7 +3,7 @@ Contact Manager
 
 Prueba técnica de desarrollo web. Aplicación para registrar y consultar contactos, utilizando PHP, MySQL, HTML, CSS, Bootstrap y jQuery.
 
-**Estado:** proyecto en desarrollo. El esquema de contactos, su inicialización local y la base HTTP están disponibles. Las funcionalidades y verificaciones previstas se encuentran en `docs/`.
+El proyecto está en desarrollo y ya dispone del esquema de contactos, su inicialización local, la base HTTP y la lógica de validación y servicio de contactos. Las funcionalidades y verificaciones previstas se encuentran en `docs/`.
 
 Esquema local de contactos
 --------------------------
@@ -66,6 +66,14 @@ La secuencia de `GET /health` es 200, 503 y 200. El 404 y el 405 devuelven JSON 
 
 Pruebas automatizadas
 ---------------------
+
+Para ejecutar las pruebas unitarias del validador y el servicio de contactos desde la raíz del repositorio, usa la imagen PHP 8.4 con las extensiones `intl` y `mbstring`. La suite usa un repositorio simulado.
+
+```sh
+docker compose -f compose.test.yaml run --build --rm --no-deps -T tests composer test:unit
+```
+
+La suite unitaria completó 70 pruebas y 82 aserciones con PHP 8.4.28 y PHPUnit 13.4.8.
 
 Desde la raíz del repositorio, ejecuta la suite PHPUnit de la base HTTP. Usa la composición de la aplicación y una sonda MySQL simulada.
 

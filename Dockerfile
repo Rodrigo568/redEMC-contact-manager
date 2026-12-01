@@ -1,6 +1,12 @@
 FROM composer:2 AS composer-bin
 FROM php:8.4-apache AS base
-RUN apt-get update && apt-get install -y --no-install-recommends unzip git && rm -rf /var/lib/apt/lists/* && docker-php-ext-install pdo_mysql opcache     && a2enmod rewrite headers     && mv "$PHP_INI_DIR/php.ini-production" "$PHP_INI_DIR/php.ini"
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends git libicu-dev unzip \
+    && docker-php-ext-install -j"$(nproc)" intl pdo_mysql opcache \
+    && apt-get purge -y libicu-dev icu-devtools \
+    && rm -rf /var/lib/apt/lists/* \
+    && a2enmod rewrite headers \
+    && mv "$PHP_INI_DIR/php.ini-production" "$PHP_INI_DIR/php.ini"
 COPY --from=composer-bin /usr/bin/composer /usr/local/bin/composer
 WORKDIR /app
 
