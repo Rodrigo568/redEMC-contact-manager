@@ -26,6 +26,7 @@ services:
     environment:
       APP_ENV: ${APP_ENV:-development}
       APP_DEBUG: ${APP_DEBUG:-false}
+      APP_ALLOWED_ORIGINS: "${APP_ALLOWED_ORIGINS-http://localhost:${PORT:-8080},http://127.0.0.1:${PORT:-8080}}"
       PORT: 8080
       DB_HOST: ${DB_HOST:-mysql}
       DB_PORT: ${DB_PORT:-3306}

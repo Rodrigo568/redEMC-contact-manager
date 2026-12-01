@@ -8,7 +8,7 @@ La suite unitaria cubre T01 a T03 y verifica con un repositorio simulado que el 
 | T02 | Unit | Email ASCII, normalización a minúsculas, conservación de puntos y +tag, límites de longitud, etiquetas, espacios y tipos incorrectos. |
 | T03 | Unit | Teléfono ausente, nulo o vacío, nueve dígitos ASCII con prefijo 09, tipos incorrectos, prefijo internacional, espacios, guiones y saltos de línea. |
 | T04 | Integration MySQL | Alta, fecha UTC, unicidad de email y teléfono, varios `NULL`, orden, paginación, páginas inválidas y fuera de rango, consistencia de la instantánea, conflictos concurrentes y rollback. |
-| T05 | HTTP | Base HTTP verificada con routing 404/405 y `Allow`, excepciones 400/500, respuestas de `/health` 200/503, cabeceras, Request IDs y tolerancia a fallos del logger. Para la API de contactos quedan previstos 201/409/422/400/405, campos preservados, orden, paginación de hasta ocho y búsqueda con escape de comodines. |
+| T05 | HTTP | Base HTTP verificada con routing 404/405 y `Allow`, excepciones 400/500, respuestas de `/health` 200/503, cabeceras, Request IDs y tolerancia a fallos del logger. La comprobación manual de la API cubre altas, paginación y errores. La suite contra Apache y MySQL corresponde a la siguiente etapa. |
 | T06 | E2E | Alta sin recarga, nuevo primero, errores específicos y valores intactos, paginación AJAX, búsqueda activa tras alta, doble submit, fallo de red. |
 | T07 | E2E/manual | Chromium, Firefox, WebKit; Safari real si disponible; tamaños móviles, teclado, accesibilidad. |
 | T08 | Security | SQLi/XSS, rutas de secretos inaccesibles, body excesivo, no PII en logs, errores sin SQL ni trazas. |

@@ -3,7 +3,7 @@ Contact Manager
 
 Prueba técnica de desarrollo web. Aplicación para registrar y consultar contactos, utilizando PHP, MySQL, HTML, CSS, Bootstrap y jQuery.
 
-El proyecto está en desarrollo y ya dispone del esquema de contactos, su inicialización local, la base HTTP y la lógica de validación y servicio de contactos. Las funcionalidades y verificaciones previstas se encuentran en `docs/`.
+El proyecto está en desarrollo y ya dispone del esquema, la base HTTP y los endpoints de registro y consulta de contactos. Las funcionalidades y verificaciones previstas se encuentran en `docs/`.
 
 Esquema local de contactos
 --------------------------
@@ -63,6 +63,74 @@ Desde la raíz, ejecuta el bloque con Docker Compose y Python 3. Usa un puerto l
 ```
 
 La secuencia de `GET /health` es 200, 503 y 200. El 404 y el 405 devuelven JSON en español y el 405 incluye `Allow: GET`. Comprueba las cabeceras de seguridad y busca el valor de `X-Request-ID` en el registro JSON de cada solicitud.
+
+Orígenes permitidos
+-------------------
+
+`APP_ALLOWED_ORIGINS` contiene orígenes HTTP completos separados por comas. Escribe el esquema y el host en minúsculas, incluye el puerto cuando difiera del predeterminado para el esquema y omite la barra final. Docker Compose admite por defecto `localhost` y `127.0.0.1` con el puerto publicado por `PORT`. Puedes reemplazar la lista en `.env`.
+
+En Railway, define `APP_ALLOWED_ORIGINS` en las variables del servicio de la aplicación con el origen HTTPS público efectivo, por ejemplo `https://contactos.example.com`. Si hay varios dominios públicos autorizados, enuméralos explícitamente. Una lista vacía rechaza los POST que incluyan `Origin`. Las solicitudes sin `Origin`, como las de curl, siguen admitidas. El backend compara contra esta configuración y no usa `Host` ni `X-Forwarded-*` para autorizar solicitudes. [Variables de Railway](https://docs.railway.com/variables)
+
+Comprobación manual de la API de contactos
+-----------------------------------------
+
+Desde la raíz del repositorio, ejecuta el bloque con Docker Compose, Python 3 y curl. Usa un proyecto con MySQL en memoria y el puerto local 18082. Cada respuesta muestra el estado HTTP, `X-Request-ID`, las cabeceras de seguridad y `Cache-Control: no-store`.
+
+```sh
+(
+    set -e
+    export PORT=18082 DB_HOST=mysql DB_PORT=3306 DB_DATABASE=contacts_api_check DB_USERNAME=contacts_api_check
+    export DB_PASSWORD=local_api_check_password MYSQL_ROOT_PASSWORD=local_api_check_root_password
+    origin="http://127.0.0.1:$PORT"
+    export APP_ALLOWED_ORIGINS="$origin"
+    contacts="$origin/api/contacts"
+
+    api_compose() {
+        docker compose --env-file /dev/null -p "contacts-api-check-$$" -f compose.yaml -f - "$@" <<'YAML'
+services:
+  mysql:
+    volumes:
+      - type: tmpfs
+        target: /var/lib/mysql
+volumes: !reset {}
+YAML
+    }
+
+    trap 'api_compose down' EXIT
+    api_compose up -d --build --wait
+
+    post_json() {
+        curl -si -H 'Content-Type: application/json; charset=UTF-8' --data-binary "$1" "$contacts"
+    }
+
+    # Alta 201, listado 200 y página vacía 200.
+    curl -si -H "Origin: $origin" -H 'Content-Type: application/json' \
+        --data-binary '{"name":"Contacto de prueba","email":"DEMO@example.invalid","phone":"091234567"}' "$contacts"
+    curl -si "$contacts?page=1"
+    curl -si "$contacts?page=2"
+
+    # Duplicados 409 por email y teléfono.
+    post_json '{"name":"Otro contacto","email":"demo@example.invalid"}'
+    post_json '{"name":"Otro contacto","email":"otro@example.invalid","phone":"091234567"}'
+
+    # Validación 422, JSON inválido 400, página inválida 400 y tipo no admitido 415.
+    post_json '{"name":"123","email":false,"phone":"09"}'
+    post_json '{'
+    curl -si "$contacts?page=01"
+    curl -si -H 'Content-Type: text/plain' --data-binary '{}' "$contacts"
+
+    # Origen ajeno 403 y cuerpo demasiado grande 413.
+    curl -si -H 'Origin: https://ajeno.example' -H 'Content-Type: application/json' --data-binary '{}' "$contacts"
+    python3 -c 'print(" " * 8193, end="")' | \
+        curl -si --http1.1 -H 'Content-Type: application/json' -H 'Transfer-Encoding: chunked' \
+            --data-binary @- "$contacts"
+
+    # Con MySQL detenido, una entrada inválida conserva su 422 y un listado válido recibe 500.
+    api_compose stop mysql
+    post_json '{}'
+    curl -si "$contacts"
+)
+```
 
 Pruebas automatizadas
 ---------------------

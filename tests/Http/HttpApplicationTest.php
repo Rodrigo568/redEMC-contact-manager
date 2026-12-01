@@ -6,6 +6,7 @@ namespace App\Tests\Http;
 
 use App\Http\HttpApplication;
 use App\Http\HttpApplicationFactory;
+use App\Repository\ContactRepository;
 use Closure;
 use Laminas\Diactoros\ServerRequestFactory;
 use Laminas\Diactoros\ServerRequestFilter\DoNotFilter;
@@ -197,10 +198,12 @@ final class HttpApplicationTest extends TestCase
     {
         $logger = $this->createMock(LoggerInterface::class);
         $logger->expects(self::exactly(3))->method('log')->willThrowException(new RuntimeException('Log sink failed.'));
-        $healthy = HttpApplicationFactory::create($logger, static fn (): bool => true);
+        $repository = $this->createStub(ContactRepository::class);
+        $healthy = HttpApplicationFactory::create($logger, static fn (): bool => true, $repository);
         $broken = HttpApplicationFactory::create(
             $logger,
             static fn (): bool => throw new RuntimeException('Controller failure fixture.'),
+            $repository,
         );
 
         $success = $healthy->handle(fn () => $this->request('GET', '/health'));
@@ -227,7 +230,11 @@ final class HttpApplicationTest extends TestCase
     /** @param (Closure(): bool)|null $probe */
     private function application(?Closure $probe = null): HttpApplication
     {
-        return HttpApplicationFactory::create($this->logger, $probe ?? static fn (): bool => true);
+        return HttpApplicationFactory::create(
+            $this->logger,
+            $probe ?? static fn (): bool => true,
+            $this->createStub(ContactRepository::class),
+        );
     }
 
     private function request(string $method, string $path): ServerRequestInterface

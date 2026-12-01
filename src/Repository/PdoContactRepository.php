@@ -7,6 +7,7 @@ namespace App\Repository;
 use App\Exception\DuplicateEmailException;
 use App\Exception\DuplicatePhoneException;
 use App\Model\Contact;
+use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
 use InvalidArgumentException;
@@ -26,7 +27,8 @@ final class PdoContactRepository implements ContactRepository
 {
     private const int PAGE_SIZE = 8;
 
-    public function __construct(private readonly PDO $pdo)
+    /** @param PDO|(Closure(): PDO) $pdo Conexión o fábrica que se invoca en la primera operación. */
+    public function __construct(private PDO|Closure $pdo)
     {
     }
 
@@ -35,21 +37,22 @@ final class PdoContactRepository implements ContactRepository
         #[SensitiveParameter] string $email,
         #[SensitiveParameter] ?string $phone = null,
     ): Contact {
-        $this->beginTransaction();
+        $pdo = $this->connection();
+        self::beginTransaction($pdo);
 
         try {
-            $insert = $this->pdo->prepare('INSERT INTO contacts (name, email, phone) VALUES (:name, :email, :phone)');
+            $insert = $pdo->prepare('INSERT INTO contacts (name, email, phone) VALUES (:name, :email, :phone)');
             $insert->bindValue(':name', $name, PDO::PARAM_STR);
             $insert->bindValue(':email', $email, PDO::PARAM_STR);
             $insert->bindValue(':phone', $phone, $phone === null ? PDO::PARAM_NULL : PDO::PARAM_STR);
             $insert->execute();
 
-            $id = (int) $this->pdo->lastInsertId();
+            $id = (int) $pdo->lastInsertId();
             if ($id < 1) {
                 throw new RuntimeException('Could not retrieve the saved contact.');
             }
 
-            $select = $this->pdo->prepare('SELECT id, name, email, phone, created_at FROM contacts WHERE id = :id');
+            $select = $pdo->prepare('SELECT id, name, email, phone, created_at FROM contacts WHERE id = :id');
             $select->bindValue(':id', $id, PDO::PARAM_INT);
             $select->execute();
             $row = $select->fetch(PDO::FETCH_ASSOC);
@@ -60,11 +63,11 @@ final class PdoContactRepository implements ContactRepository
             }
 
             $contact = self::hydrate($row);
-            $this->pdo->commit();
+            $pdo->commit();
 
             return $contact;
         } catch (Throwable $exception) {
-            $this->rollBack();
+            self::rollBack($pdo);
 
             if ($exception instanceof PDOException) {
                 throw self::duplicateException($exception) ?? new RuntimeException('Could not save the contact.');
@@ -80,10 +83,11 @@ final class PdoContactRepository implements ContactRepository
             throw new InvalidArgumentException('Page must be at least 1.');
         }
 
-        $this->beginTransaction(readOnly: true);
+        $pdo = $this->connection();
+        self::beginTransaction($pdo, readOnly: true);
 
         try {
-            $count = $this->pdo->prepare('SELECT COUNT(*) FROM contacts');
+            $count = $pdo->prepare('SELECT COUNT(*) FROM contacts');
             $count->execute();
             $total = (int) $count->fetchColumn();
             $count->closeCursor();
@@ -94,7 +98,7 @@ final class PdoContactRepository implements ContactRepository
             // Comprobar primero el rango acota el desplazamiento a menos de $total.
             if ($page <= $totalPages) {
                 $offset = ($page - 1) * self::PAGE_SIZE;
-                $select = $this->pdo->prepare(
+                $select = $pdo->prepare(
                     'SELECT id, name, email, phone, created_at FROM contacts
                      ORDER BY created_at DESC, id DESC LIMIT :limit OFFSET :offset'
                 );
@@ -107,9 +111,9 @@ final class PdoContactRepository implements ContactRepository
                 }
             }
 
-            $this->pdo->commit();
+            $pdo->commit();
         } catch (Throwable $exception) {
-            $this->rollBack();
+            self::rollBack($pdo);
 
             if ($exception instanceof PDOException) {
                 throw new RuntimeException('Could not read contacts.');
@@ -127,31 +131,40 @@ final class PdoContactRepository implements ContactRepository
         ];
     }
 
+    private function connection(): PDO
+    {
+        if ($this->pdo instanceof Closure) {
+            $this->pdo = ($this->pdo)();
+        }
+
+        return $this->pdo;
+    }
+
     /**
      * @throws LogicException Si la conexión ya tiene una transacción activa.
      */
-    private function beginTransaction(bool $readOnly = false): void
+    private static function beginTransaction(PDO $pdo, bool $readOnly = false): void
     {
-        if ($this->pdo->inTransaction()) {
+        if ($pdo->inTransaction()) {
             throw new LogicException('The contact repository requires a connection without an active transaction.');
         }
 
         try {
             if ($readOnly) {
-                $this->pdo->exec('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY');
+                $pdo->exec('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY');
             }
 
-            $this->pdo->beginTransaction();
+            $pdo->beginTransaction();
         } catch (PDOException) {
             throw new RuntimeException('Could not start the contact transaction.');
         }
     }
 
-    private function rollBack(): void
+    private static function rollBack(PDO $pdo): void
     {
         try {
-            if ($this->pdo->inTransaction()) {
-                $this->pdo->rollBack();
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
             }
         } catch (PDOException) {
             throw new RuntimeException('Could not roll back the contact transaction.');

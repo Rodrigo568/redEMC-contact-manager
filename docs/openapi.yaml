@@ -3,7 +3,7 @@ info:
   title: Contact Manager API
   version: 0.1.0
   description: |
-    Contrato de `GET /health` y diseño previsto de `/api/contacts`.
+    Contrato de `GET /health`, `GET /api/contacts` y `POST /api/contacts`.
     En las respuestas generadas por PHP, `X-Request-ID` identifica la solicitud.
     Los errores genéricos incluyen ese mismo valor en `request_id`.
     El router devuelve 404 para rutas desconocidas y 405 con `Allow` para
@@ -78,19 +78,27 @@ paths:
                   database: {type: string, const: unavailable}
               example: {status: unavailable, database: unavailable}
   /api/contacts:
-    description: Operaciones previstas de registro y consulta de contactos.
+    description: |
+      Registro y consulta de contactos. Las respuestas generadas por PHP incluyen
+      las cabeceras de seguridad y correlación aplicadas también a /health.
+      Los métodos sin registrar reciben 405 con Allow igual a GET, POST.
     get:
       summary: Listado de contactos (hasta ocho por página)
       parameters:
         - name: page
           in: query
-          schema: {type: integer, minimum: 1, default: 1}
-        - name: search
-          in: query
-          schema: {type: string, maxLength: 254}
+          description: Entero decimal positivo sin signo ni ceros iniciales, hasta el máximo entero de PHP.
+          schema: {type: integer, format: int64, minimum: 1, default: 1}
       responses:
         '200':
-          description: Listado paginado; fuera de rango devuelve lista vacía
+          description: Listado por fecha de creación e ID descendentes. Una página fuera de rango tiene datos vacíos y conserva los metadatos.
+          headers: &contactHeaders
+            X-Request-ID: {$ref: '#/components/headers/RequestId'}
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+            X-Content-Type-Options: {$ref: '#/components/headers/NoSniff'}
+            Referrer-Policy: {$ref: '#/components/headers/NoReferrer'}
+            X-Frame-Options: {$ref: '#/components/headers/FrameDeny'}
+            Content-Security-Policy: {$ref: '#/components/headers/SameOriginCsp'}
           content:
             application/json:
               schema:
@@ -105,39 +113,66 @@ paths:
                     type: object
                     required: [page, pageSize, total, totalPages]
                     properties:
-                      page: {type: integer}
+                      page: {type: integer, format: int64, minimum: 1}
                       pageSize: {type: integer, const: 8}
                       total: {type: integer, minimum: 0}
                       totalPages: {type: integer, minimum: 0}
-        '400': {description: Parámetros inválidos}
-        '500': {description: Error interno}
+        '400':
+          description: Página inválida. Devuelve errors.page.
+          headers: *contactHeaders
+          content: &contactErrorContent
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+        '500':
+          description: Error interno.
+          headers: *contactHeaders
+          content: *contactErrorContent
     post:
       summary: Crear contacto
+      description: |
+        Si se incluye Origin, su valor debe coincidir con un origen permitido
+        en el entorno. Se aceptan solicitudes sin esa cabecera.
       requestBody:
+        description: Objeto JSON en UTF-8 de hasta 8192 bytes. Content-Type admite el parámetro opcional charset=UTF-8.
         required: true
         content:
           application/json:
             schema: {$ref: '#/components/schemas/CreateContact'}
       responses:
         '201':
-          description: Creado
+          description: Contacto creado y confirmado en MySQL.
+          headers: *contactHeaders
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Contact'}
-        '400': {description: JSON mal formado}
+        '400':
+          description: El cuerpo está vacío, contiene JSON inválido o su valor raíz no es un objeto.
+          headers: *contactHeaders
+          content: *contactErrorContent
+        '403':
+          description: El origen indicado no está permitido.
+          headers: *contactHeaders
+          content: *contactErrorContent
         '409':
-          description: Duplicado
-          content:
-            application/json:
-              schema: {$ref: '#/components/schemas/Error'}
-        '415': {description: Content-Type no admitido}
+          description: Conflicto de unicidad. Devuelve errors.email o errors.phone.
+          headers: *contactHeaders
+          content: *contactErrorContent
+        '413':
+          description: El cuerpo supera el límite de 8192 bytes.
+          headers: *contactHeaders
+          content: *contactErrorContent
+        '415':
+          description: Content-Type ausente o no admitido.
+          headers: *contactHeaders
+          content: *contactErrorContent
         '422':
-          description: Validación fallida
-          content:
-            application/json:
-              schema: {$ref: '#/components/schemas/Error'}
-        '429': {description: Límite excedido si se implementa rate limit}
-        '500': {description: Error interno}
+          description: Campos inválidos. Devuelve un mensaje por campo en errors.
+          headers: *contactHeaders
+          content: *contactErrorContent
+        '500':
+          description: Error interno.
+          headers: *contactHeaders
+          content: *contactErrorContent
 components:
   headers:
     RequestId:
@@ -171,9 +206,19 @@ components:
       type: object
       required: [name, email]
       properties:
-        name: {type: string, maxLength: 150}
-        email: {type: string, maxLength: 254, format: email}
-        phone: {type: [string, 'null'], maxLength: 9}
+        name:
+          type: string
+          description: Letras Unicode y espacios ASCII. Hasta 150 caracteres después del recorte exterior y la normalización NFC.
+        email:
+          type: string
+          maxLength: 254
+          description: Email ASCII con parte local dot-atom de hasta 64 caracteres y un dominio con al menos un punto.
+        phone:
+          description: La omisión, el valor nulo y la cadena vacía se guardan como null.
+          oneOf:
+            - {type: 'null'}
+            - {type: string, const: ''}
+            - {type: string, minLength: 9, maxLength: 9, pattern: '^09[0-9]{7}$'}
     Contact:
       type: object
       required: [id, name, email, phone, created_at]
@@ -182,7 +227,7 @@ components:
         name: {type: string}
         email: {type: string}
         phone: {type: [string, 'null']}
-        created_at: {type: string, format: date-time}
+        created_at: {type: string, format: date-time, description: 'Fecha RFC 3339 en UTC con sufijo +00:00.'}
     Error:
       type: object
       required: [message, request_id]
@@ -192,5 +237,5 @@ components:
         request_id: {$ref: '#/components/schemas/RequestId'}
         errors:
           type: object
-          description: Mensajes públicos por campo en errores de validación.
+          description: Mensajes públicos por campo en errores de validación, conflictos de unicidad o paginación inválida.
           additionalProperties: {type: string}

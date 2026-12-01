@@ -4,10 +4,14 @@ declare(strict_types=1);
 
 namespace App\Http;
 
+use App\Controller\ContactController;
 use App\Controller\HealthController;
 use App\Controller\HomeController;
 use App\Http\Middleware\RequestLoggingMiddleware;
 use App\Http\Middleware\SecurityHeadersMiddleware;
+use App\Repository\ContactRepository;
+use App\Service\ContactService;
+use App\Validator\ContactValidator;
 use Closure;
 use Laminas\Diactoros\ResponseFactory;
 use Laminas\Diactoros\StreamFactory;
@@ -21,18 +25,32 @@ use Throwable;
 
 final class HttpApplicationFactory
 {
-    /** @param Closure(): bool $databaseReady */
-    public static function create(LoggerInterface $logger, Closure $databaseReady): HttpApplication
-    {
+    /**
+     * @param Closure(): bool $databaseReady
+     * @param list<string> $allowedOrigins
+     */
+    public static function create(
+        LoggerInterface $logger,
+        Closure $databaseReady,
+        ContactRepository $contactRepository,
+        array $allowedOrigins = [],
+    ): HttpApplication {
         $responses = new ResponseFactory();
         $streams = new StreamFactory();
         $json = new JsonResponder($responses, $streams);
         $errors = new ErrorResponder($json);
         $logging = new RequestLoggingMiddleware($logger);
         $headers = new SecurityHeadersMiddleware();
+        $contacts = new ContactController(
+            new ContactService($contactRepository, new ContactValidator()),
+            $json,
+            $errors,
+            $allowedOrigins,
+        );
         $router = new Router([
             '/' => ['GET' => new HomeController($responses, $streams)],
             '/health' => ['GET' => new HealthController($databaseReady, $json)],
+            '/api/contacts' => ['GET' => $contacts, 'POST' => $contacts],
         ], $errors);
 
         $pipeline = new MiddlewarePipe();

@@ -17,7 +17,9 @@ Política de respuestas HTTP
 
 Las respuestas que genera la aplicación PHP incluyen `X-Request-ID`, `X-Content-Type-Options`, `Referrer-Policy`, protección contra enmarcado y una CSP de mismo origen. Las respuestas que Apache o Railway generan directamente se rigen por la configuración de esa capa. La activación de HSTS queda pendiente de revisar el HTTPS de producción.
 
-La política aplica `Cache-Control: no-store` a las respuestas PHP, incluidos los futuros datos de contactos. La CSP limita los recursos al mismo origen y bloquea el código inline. La compatibilidad de Bootstrap, jQuery, iconos y Swagger UI se revisará cuando se sirvan sus recursos locales.
+La política aplica `Cache-Control: no-store` a las respuestas PHP, incluidos los datos de contactos. La CSP limita los recursos al mismo origen y bloquea el código inline. La compatibilidad de Bootstrap, jQuery, iconos y Swagger UI se revisará cuando se sirvan sus recursos locales.
+
+`POST /api/contacts` admite cuerpos JSON en UTF-8 de hasta 8192 bytes. Cuando recibe `Origin`, compara el valor con la lista explícita `APP_ALLOWED_ORIGINS` y responde 403 si queda fuera de la lista. El control admite solicitudes sin `Origin` y es independiente de `Host`, de las cabeceras `X-Forwarded-*` y de la autenticación.
 
 El servidor genera un ID nuevo por solicitud. Los errores genéricos devuelven `message` y `request_id`, con `errors` como objeto opcional de mensajes por campo. El cuerpo del 503 de `/health` conserva su formato de disponibilidad y se correlaciona por la cabecera. Monolog escribe JSON en stderr con una lista cerrada de campos. Un fallo del logger deja disponible la respuesta HTTP. El log de acceso de Apache registra el estado y la duración.
 
