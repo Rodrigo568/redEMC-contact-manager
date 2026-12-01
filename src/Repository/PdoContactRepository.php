@@ -1,0 +1,194 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Repository;
+
+use App\Exception\DuplicateEmailException;
+use App\Exception\DuplicatePhoneException;
+use App\Model\Contact;
+use DateTimeImmutable;
+use DateTimeZone;
+use InvalidArgumentException;
+use LogicException;
+use PDO;
+use PDOException;
+use RuntimeException;
+use SensitiveParameter;
+use Throwable;
+
+/**
+ * Usa un PDO MySQL con preparación nativa, zona de sesión UTC y errores por excepción,
+ * como el que devuelve Connection::fromEnvironment(). Cada operación requiere una conexión
+ * sin una transacción activa para gestionar la suya.
+ */
+final class PdoContactRepository implements ContactRepository
+{
+    private const int PAGE_SIZE = 8;
+
+    public function __construct(private readonly PDO $pdo)
+    {
+    }
+
+    public function create(
+        #[SensitiveParameter] string $name,
+        #[SensitiveParameter] string $email,
+        #[SensitiveParameter] ?string $phone = null,
+    ): Contact {
+        $this->beginTransaction();
+
+        try {
+            $insert = $this->pdo->prepare('INSERT INTO contacts (name, email, phone) VALUES (:name, :email, :phone)');
+            $insert->bindValue(':name', $name, PDO::PARAM_STR);
+            $insert->bindValue(':email', $email, PDO::PARAM_STR);
+            $insert->bindValue(':phone', $phone, $phone === null ? PDO::PARAM_NULL : PDO::PARAM_STR);
+            $insert->execute();
+
+            $id = (int) $this->pdo->lastInsertId();
+            if ($id < 1) {
+                throw new RuntimeException('Could not retrieve the saved contact.');
+            }
+
+            $select = $this->pdo->prepare('SELECT id, name, email, phone, created_at FROM contacts WHERE id = :id');
+            $select->bindValue(':id', $id, PDO::PARAM_INT);
+            $select->execute();
+            $row = $select->fetch(PDO::FETCH_ASSOC);
+            $select->closeCursor();
+
+            if ($row === false) {
+                throw new RuntimeException('Could not retrieve the saved contact.');
+            }
+
+            $contact = self::hydrate($row);
+            $this->pdo->commit();
+
+            return $contact;
+        } catch (Throwable $exception) {
+            $this->rollBack();
+
+            if ($exception instanceof PDOException) {
+                throw self::duplicateException($exception) ?? new RuntimeException('Could not save the contact.');
+            }
+
+            throw $exception;
+        }
+    }
+
+    public function paginate(int $page): array
+    {
+        if ($page < 1) {
+            throw new InvalidArgumentException('Page must be at least 1.');
+        }
+
+        $this->beginTransaction(readOnly: true);
+
+        try {
+            $count = $this->pdo->prepare('SELECT COUNT(*) FROM contacts');
+            $count->execute();
+            $total = (int) $count->fetchColumn();
+            $count->closeCursor();
+
+            $totalPages = $total === 0 ? 0 : intdiv($total - 1, self::PAGE_SIZE) + 1;
+            $contacts = [];
+
+            // Comprobar primero el rango acota el desplazamiento a menos de $total.
+            if ($page <= $totalPages) {
+                $offset = ($page - 1) * self::PAGE_SIZE;
+                $select = $this->pdo->prepare(
+                    'SELECT id, name, email, phone, created_at FROM contacts
+                     ORDER BY created_at DESC, id DESC LIMIT :limit OFFSET :offset'
+                );
+                $select->bindValue(':limit', self::PAGE_SIZE, PDO::PARAM_INT);
+                $select->bindValue(':offset', $offset, PDO::PARAM_INT);
+                $select->execute();
+
+                foreach ($select->fetchAll(PDO::FETCH_ASSOC) as $row) {
+                    $contacts[] = self::hydrate($row);
+                }
+            }
+
+            $this->pdo->commit();
+        } catch (Throwable $exception) {
+            $this->rollBack();
+
+            if ($exception instanceof PDOException) {
+                throw new RuntimeException('Could not read contacts.');
+            }
+
+            throw $exception;
+        }
+
+        return [
+            'contacts' => $contacts,
+            'page' => $page,
+            'pageSize' => self::PAGE_SIZE,
+            'total' => $total,
+            'totalPages' => $totalPages,
+        ];
+    }
+
+    /**
+     * @throws LogicException Si la conexión ya tiene una transacción activa.
+     */
+    private function beginTransaction(bool $readOnly = false): void
+    {
+        if ($this->pdo->inTransaction()) {
+            throw new LogicException('The contact repository requires a connection without an active transaction.');
+        }
+
+        try {
+            if ($readOnly) {
+                $this->pdo->exec('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY');
+            }
+
+            $this->pdo->beginTransaction();
+        } catch (PDOException) {
+            throw new RuntimeException('Could not start the contact transaction.');
+        }
+    }
+
+    private function rollBack(): void
+    {
+        try {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+        } catch (PDOException) {
+            throw new RuntimeException('Could not roll back the contact transaction.');
+        }
+    }
+
+    private static function duplicateException(
+        #[SensitiveParameter] PDOException $exception,
+    ): DuplicateEmailException|DuplicatePhoneException|null {
+        $error = $exception->errorInfo;
+        if (($error[0] ?? null) !== '23000' || ($error[1] ?? null) !== 1062) {
+            return null;
+        }
+
+        // PDO solo ofrece el nombre del índice en el último campo citado del mensaje de MySQL.
+        if (preg_match("/'(?:(?:[^'.]+\\.)?contacts\\.)?([^'.]+)'\\z/", $error[2] ?? '', $key) !== 1) {
+            return null;
+        }
+
+        return match ($key[1]) {
+            'uq_contacts_email' => new DuplicateEmailException(),
+            'uq_contacts_phone' => new DuplicatePhoneException(),
+            default => null,
+        };
+    }
+
+    /**
+     * @param array{id: int|string, name: string, email: string, phone: ?string, created_at: string} $row
+     */
+    private static function hydrate(array $row): Contact
+    {
+        return new Contact(
+            id: (int) $row['id'],
+            name: $row['name'],
+            email: $row['email'],
+            phone: $row['phone'],
+            createdAt: new DateTimeImmutable($row['created_at'], new DateTimeZone('UTC')),
+        );
+    }
+}

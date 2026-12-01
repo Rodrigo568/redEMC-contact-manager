@@ -4,6 +4,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends unzip git && rm
 COPY --from=composer-bin /usr/bin/composer /usr/local/bin/composer
 WORKDIR /app
 
+FROM base AS testing
+COPY composer.json composer.lock ./
+RUN composer install --no-interaction --prefer-dist --no-scripts \
+    && composer check-platform-reqs
+COPY src/ src/
+
 FROM base AS production
 COPY composer.json composer.lock ./
 RUN composer install --no-dev --no-interaction --prefer-dist --no-scripts --no-autoloader
