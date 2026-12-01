@@ -1,0 +1,99 @@
+openapi: 3.1.0
+info:
+  title: Contact Manager API
+  version: 0.1.0
+  description: Contrato propuesto; solo /health está en el arranque. Actualizar al implementar.
+paths:
+  /health:
+    get:
+      summary: Readiness de la aplicación y MySQL
+      responses:
+        '200': {description: Disponible}
+        '503': {description: No disponible}
+  /api/contacts:
+    get:
+      summary: Listado de contactos (hasta ocho por página)
+      parameters:
+        - name: page
+          in: query
+          schema: {type: integer, minimum: 1, default: 1}
+        - name: search
+          in: query
+          schema: {type: string, maxLength: 254}
+      responses:
+        '200':
+          description: Listado paginado; fuera de rango devuelve lista vacía
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, pagination]
+                properties:
+                  data:
+                    type: array
+                    maxItems: 8
+                    items: {$ref: '#/components/schemas/Contact'}
+                  pagination:
+                    type: object
+                    required: [page, pageSize, total, totalPages]
+                    properties:
+                      page: {type: integer}
+                      pageSize: {type: integer, const: 8}
+                      total: {type: integer, minimum: 0}
+                      totalPages: {type: integer, minimum: 0}
+        '400': {description: Parámetros inválidos}
+        '500': {description: Error interno}
+    post:
+      summary: Crear contacto
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CreateContact'}
+      responses:
+        '201':
+          description: Creado
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Contact'}
+        '400': {description: JSON mal formado}
+        '409':
+          description: Duplicado
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+        '415': {description: Content-Type no admitido}
+        '422':
+          description: Validación fallida
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+        '429': {description: Límite excedido si se implementa rate limit}
+        '500': {description: Error interno}
+components:
+  schemas:
+    CreateContact:
+      type: object
+      required: [name, email]
+      properties:
+        name: {type: string, maxLength: 150}
+        email: {type: string, maxLength: 254, format: email}
+        phone: {type: [string, 'null'], maxLength: 9}
+    Contact:
+      type: object
+      required: [id, name, email, phone, created_at]
+      properties:
+        id: {type: integer}
+        name: {type: string}
+        email: {type: string}
+        phone: {type: [string, 'null']}
+        created_at: {type: string, format: date-time}
+    Error:
+      type: object
+      required: [message]
+      properties:
+        message: {type: string}
+        request_id: {type: string}
+        errors:
+          type: object
+          additionalProperties: {type: string}
