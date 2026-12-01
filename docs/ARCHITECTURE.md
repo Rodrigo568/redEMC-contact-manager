@@ -41,13 +41,13 @@ Modelo de datos
 | `phone`      | `VARCHAR(10)`  | `NULL`, `UNIQUE uq_contacts_phone`, `CHECK chk_contacts_phone_format` |
 | `created_at` | `TIMESTAMP`    | `NOT NULL`, `DEFAULT CURRENT_TIMESTAMP`                              |
 
-`database/schema.sql` define la tabla `contacts` con InnoDB, `utf8mb4` y la collation `utf8mb4_0900_as_ci`, insensible a mayúsculas y sensible a acentos. Los índices únicos garantizan la unicidad incluso con inserciones concurrentes. El repositorio usará el nombre del índice informado por MySQL para identificar el campo en conflicto.
+`database/schema.sql` define la tabla `contacts` con InnoDB, `utf8mb4` y la collation `utf8mb4_0900_as_ci`, insensible a mayúsculas y sensible a acentos. Los índices únicos garantizan la unicidad incluso con inserciones concurrentes. El repositorio usa el nombre del índice informado por MySQL para distinguir `DuplicateEmailException` de `DuplicatePhoneException`.
 
 El teléfono se guarda como texto para conservar el cero inicial y el índice único admite varios `NULL`. El `CHECK` exige exactamente nueve dígitos ASCII con prefijo `09` para cualquier teléfono informado. El ancho de diez caracteres permite que la restricción detecte un espacio sobrante.
 
-El índice `idx_contacts_created_at_id` cubre el orden `created_at DESC, id DESC`. El repositorio leerá el total y las filas de cada página en una transacción `REPEATABLE READ` de InnoDB para compartir una instantánea.
+El índice `idx_contacts_created_at_id` cubre el orden `created_at DESC, id DESC`. El repositorio lee el total y las filas de cada página en una transacción de solo lectura con aislamiento `REPEATABLE READ` de InnoDB para compartir una instantánea.
 
-El modelo `Contact` previsto será `readonly` y usará `DateTimeImmutable` en UTC para la fecha de creación.
+El modelo `Contact` es `readonly` y el repositorio usa `DateTimeImmutable` en UTC para hidratar la fecha de creación.
 
 ## Estándares y calidad
 
