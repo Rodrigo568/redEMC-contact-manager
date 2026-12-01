@@ -30,17 +30,24 @@ flowchart TD
 
 Dependencias mediante constructor y composición centralizada. Se aplicará SOLID de forma proporcional: una responsabilidad por componente, contratos pequeños y dependencias sobre interfaces cuando permitan sustitución o testing. Evitar interfaces y capas sin utilidad concreta.
 
-## Modelo de datos
+Modelo de datos
+---------------
 
-| Columna    | Tipo propuesto  | Restricción                         |
-| ---------- | --------------- | ----------------------------------- |
-| id         | BIGINT UNSIGNED | Clave primaria autoincremental      |
-| name       | VARCHAR(150)    | NOT NULL                            |
-| email      | VARCHAR(254)    | NOT NULL, UNIQUE                    |
-| phone      | CHAR(9)         | NULL, UNIQUE                        |
-| created_at | TIMESTAMP       | NOT NULL, DEFAULT CURRENT_TIMESTAMP |
+| Columna      | Tipo           | Restricciones                                                         |
+| ------------ | -------------- | --------------------------------------------------------------------- |
+| `id`         | `INT UNSIGNED` | Clave primaria autoincremental                                        |
+| `name`       | `VARCHAR(150)` | `NOT NULL`                                                            |
+| `email`      | `VARCHAR(254)` | `NOT NULL`, `UNIQUE uq_contacts_email`                                |
+| `phone`      | `VARCHAR(10)`  | `NULL`, `UNIQUE uq_contacts_phone`, `CHECK chk_contacts_phone_format` |
+| `created_at` | `TIMESTAMP`    | `NOT NULL`, `DEFAULT CURRENT_TIMESTAMP`                              |
 
-InnoDB, utf8mb4, collation insensible a mayúsculas y sensible a acentos compatible con MySQL 8.4, índice compuesto en created_at e id. La unicidad se garantiza en la base de datos incluso con solicitudes concurrentes. El teléfono es texto para conservar el cero inicial y NULL permite múltiples contactos sin teléfono. Verificar la collation y el esquema con pruebas reales.
+`database/schema.sql` define la tabla `contacts` con InnoDB, `utf8mb4` y la collation `utf8mb4_0900_as_ci`, insensible a mayúsculas y sensible a acentos. Los índices únicos garantizan la unicidad incluso con inserciones concurrentes. El repositorio usará el nombre del índice informado por MySQL para identificar el campo en conflicto.
+
+El teléfono se guarda como texto para conservar el cero inicial y el índice único admite varios `NULL`. El `CHECK` exige exactamente nueve dígitos ASCII con prefijo `09` para cualquier teléfono informado. El ancho de diez caracteres permite que la restricción detecte un espacio sobrante.
+
+El índice `idx_contacts_created_at_id` cubre el orden `created_at DESC, id DESC`. El repositorio leerá el total y las filas de cada página en una transacción `REPEATABLE READ` de InnoDB para compartir una instantánea.
+
+El modelo `Contact` previsto será `readonly` y usará `DateTimeImmutable` en UTC para la fecha de creación.
 
 ## Estándares y calidad
 
