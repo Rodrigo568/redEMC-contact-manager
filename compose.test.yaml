@@ -1,5 +1,19 @@
 name: redemc-contact-manager-test
 
+x-api-app: &api-app
+  profiles: [api]
+  build:
+    context: .
+    target: production
+  networks: [integration]
+  volumes:
+    - api-test-logs:/api-test-logs
+  healthcheck:
+    test: [CMD, php, -r, "exit(@file_get_contents('http://127.0.0.1:8080/') === false ? 1 : 0);"]
+    interval: 2s
+    timeout: 3s
+    retries: 30
+
 services:
   mysql-test:
     image: mysql:8.4
@@ -26,12 +40,12 @@ services:
       retries: 30
       start_period: 10s
 
-  tests:
+  tests: &php-tests
     build:
       context: .
       target: testing
     networks: [integration]
-    environment:
+    environment: &test-db
       DB_HOST: mysql-test
       DB_PORT: "3306"
       DB_DATABASE: contacts_test
@@ -41,10 +55,44 @@ services:
       mysql-test:
         condition: service_healthy
     volumes:
-      - ./phpunit.xml.dist:/app/phpunit.xml.dist:ro
-      - ./tests:/app/tests:ro
+      - &test-config ./phpunit.xml.dist:/app/phpunit.xml.dist:ro
+      - &test-sources ./tests:/app/tests:ro
     command: ["composer", "test:integration"]
+
+  api-app:
+    <<: *api-app
+    environment: &api-env
+      <<: *test-db
+      APP_ALLOWED_ORIGINS: https://contacts.example.invalid
+    depends_on:
+      mysql-test:
+        condition: service_healthy
+    command: [bash, -c, "exec /usr/local/bin/start-app > >(tee -a /api-test-logs/online.log) 2>&1"]
+
+  api-app-offline:
+    <<: *api-app
+    environment:
+      <<: *api-env
+      DB_HOST: 127.0.0.1
+    command: [bash, -c, "exec /usr/local/bin/start-app > >(tee -a /api-test-logs/offline.log) 2>&1"]
+
+  api-tests:
+    <<: *php-tests
+    profiles: [api]
+    depends_on:
+      api-app:
+        condition: service_healthy
+      api-app-offline:
+        condition: service_healthy
+    volumes:
+      - *test-config
+      - *test-sources
+      - api-test-logs:/api-test-logs:ro
+    command: ["composer", "test:api"]
 
 networks:
   integration:
     internal: true
+
+volumes:
+  api-test-logs:

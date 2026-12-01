@@ -71,6 +71,28 @@ Orígenes permitidos
 
 En Railway, define `APP_ALLOWED_ORIGINS` en las variables del servicio de la aplicación con el origen HTTPS público efectivo, por ejemplo `https://contactos.example.com`. Si hay varios dominios públicos autorizados, enuméralos explícitamente. Una lista vacía rechaza los POST que incluyan `Origin`. Las solicitudes sin `Origin`, como las de curl, siguen admitidas. El backend compara contra esta configuración y no usa `Host` ni `X-Forwarded-*` para autorizar solicitudes. [Variables de Railway](https://docs.railway.com/variables)
 
+Inicialización del esquema en Railway
+-------------------------------------
+
+Antes de desplegar la API, identifica el servicio MySQL 8.4 y el entorno de destino. Conserva el volumen de MySQL y mantén el acceso por red privada. Desde la raíz del repositorio, con el proyecto enlazado a la CLI de Railway y el cliente `mysql` instalado, abre una sesión por túnel SSH con una cuenta que pueda crear la tabla. Sustituye los valores de ejemplo por los nombres de tu servicio y entorno. [MySQL en Railway](https://docs.railway.com/databases/mysql) · [CLI de Railway](https://docs.railway.com/cli/connect)
+
+```sh
+railway connect MySQL --environment production --ssh
+```
+
+En el cliente, ejecuta primero `SELECT DATABASE(), VERSION();` para confirmar la base activa y la versión. Aplica el archivo del repositorio y revisa la definición, los índices y el cotejamiento.
+
+```sql
+SOURCE database/schema.sql;
+SHOW CREATE TABLE contacts\G
+SHOW INDEX FROM contacts;
+SHOW FULL COLUMNS FROM contacts;
+```
+
+`CREATE TABLE IF NOT EXISTS` conserva los datos y la definición de una tabla existente. Si la definición difiere del archivo, prepara una migración revisada antes de habilitar la API. [Manual de MySQL](https://dev.mysql.com/doc/refman/8.4/en/create-table.html)
+
+En el servicio de aplicación, configura `DB_HOST` con el DNS privado del servicio MySQL, junto con `DB_PORT`, `DB_DATABASE`, `DB_USERNAME` y `DB_PASSWORD`. La cuenta de ejecución requiere `SELECT` e `INSERT` sobre `contacts`. Comprueba el acceso con esa cuenta mediante `SELECT 1 FROM contacts LIMIT 0;`. La sonda `/health` comprueba la conexión mediante `SELECT 1`. Define también `APP_ALLOWED_ORIGINS` con los orígenes HTTPS de ese entorno. [Red privada de Railway](https://docs.railway.com/networking/private-networking/how-it-works)
+
 Comprobación manual de la API de contactos
 -----------------------------------------
 
@@ -164,6 +186,18 @@ docker compose -f compose.test.yaml down
 ```
 
 La ejecución local con PHP 8.4.28, PHPUnit 13.4.8 y MySQL 8.4.13 completó 17 pruebas y 79 aserciones. El mismo resultado se obtuvo con dos órdenes aleatorios.
+
+La suite de la API pasa por Apache y PHP reales, y comprueba las filas en MySQL. El perfil `api` usa el esquema de producción en una base en memoria sin puertos publicados. Un segundo Apache apunta a un MySQL inaccesible para probar los rechazos tempranos y el error 500. El proyecto de pruebas tiene un volumen propio para capturar y verificar los logs.
+
+```sh
+(
+    api_suite() { docker compose -p redemc-contact-api-test -f compose.test.yaml --profile api "$@"; }
+    trap 'api_suite down --volumes' EXIT
+    api_suite up --build --attach api-tests --exit-code-from api-tests api-tests
+)
+```
+
+Con PHP 8.4.28, PHPUnit 13.4.8 y MySQL 8.4.13, la suite de la API completó 29 pruebas y 1199 aserciones. Las cuatro suites completaron 130 pruebas y 1651 aserciones en una ejecución conjunta en orden aleatorio.
 
 Verificación local del repositorio
 ----------------------------------
