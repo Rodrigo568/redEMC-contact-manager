@@ -34,6 +34,23 @@ SHOW INDEX FROM contacts;
 
 La verificación local con MySQL 8.4.13 cubrió el arranque con un directorio de datos vacío, la reaplicación del esquema con filas existentes, los índices, los conflictos de unicidad y el rechazo de teléfonos inválidos.
 
+Pruebas de integración
+----------------------
+
+Desde la raíz del repositorio, ejecuta la suite de persistencia con Docker Compose. El servicio `tests` invoca `composer test:integration` y su código de salida indica el resultado de la suite.
+
+```sh
+docker compose -f compose.test.yaml up --build --attach tests --exit-code-from tests
+```
+
+MySQL se inicia en memoria, en una red interna y sin publicar puertos. Aplica `database/schema.sql` al arrancar y cada prueba comienza con la tabla de contactos de ese entorno vacía. Para retirar los contenedores y la red de pruebas, ejecuta el siguiente comando.
+
+```sh
+docker compose -f compose.test.yaml down
+```
+
+La ejecución local con PHP 8.4.28, PHPUnit 13.4.8 y MySQL 8.4.13 completó 17 pruebas y 79 aserciones. El mismo resultado se obtuvo con dos órdenes aleatorios.
+
 Verificación local del repositorio
 ----------------------------------
 

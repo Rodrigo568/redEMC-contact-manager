@@ -38,3 +38,19 @@ jobs:
       - name: Cleanup
         if: always()
         run: docker compose down -v
+
+  persistence-integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Run PHPUnit against MySQL
+        run: docker compose -f compose.test.yaml up --build --attach tests --exit-code-from tests
+      - name: MySQL logs on failure
+        if: failure()
+        run: docker compose -f compose.test.yaml logs --no-color mysql-test
+      - name: Cleanup
+        if: always()
+        run: docker compose -f compose.test.yaml down
