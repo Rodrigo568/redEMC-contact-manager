@@ -37,7 +37,7 @@ La verificación local con MySQL 8.4.13 cubrió el arranque con un directorio de
 Comprobación manual de la base HTTP
 ----------------------------------
 
-Desde la raíz, ejecuta el bloque en un puerto local libre. Usa un proyecto Compose separado para comprobar la caída y recuperación de su servicio MySQL.
+Desde la raíz, ejecuta el bloque con Docker Compose y Python 3. Usa un puerto local libre y el mismo script de smoke tests que ejecuta CI. El proyecto Compose separado permite comprobar la caída y recuperación de su servicio MySQL.
 
 ```sh
 (
@@ -47,13 +47,16 @@ Desde la raíz, ejecuta el bloque en un puerto local libre. Usa un proyecto Comp
     trap 'docker compose -p contacts-http-check down' EXIT
 
     docker compose -p contacts-http-check up -d --build --wait
+    python3 tests/Support/http_smoke.py ready --port 18080
     curl -si -H 'X-Request-ID: id-del-cliente' http://127.0.0.1:18080/health
     curl -si http://127.0.0.1:18080/no-route
     curl -si -X POST http://127.0.0.1:18080/health
 
     docker compose -p contacts-http-check stop mysql
+    python3 tests/Support/http_smoke.py unavailable --port 18080
     curl -si http://127.0.0.1:18080/health
     docker compose -p contacts-http-check up -d --wait mysql
+    python3 tests/Support/http_smoke.py ready --port 18080
     curl -si http://127.0.0.1:18080/health
     docker compose -p contacts-http-check logs --no-color app
 )
@@ -61,10 +64,18 @@ Desde la raíz, ejecuta el bloque en un puerto local libre. Usa un proyecto Comp
 
 La secuencia de `GET /health` es 200, 503 y 200. El 404 y el 405 devuelven JSON en español y el 405 incluye `Allow: GET`. Comprueba las cabeceras de seguridad y busca el valor de `X-Request-ID` en el registro JSON de cada solicitud.
 
-Pruebas de integración
-----------------------
+Pruebas automatizadas
+---------------------
 
-Desde la raíz del repositorio, ejecuta la suite de persistencia con Docker Compose. El servicio `tests` invoca `composer test:integration` y su código de salida indica el resultado de la suite.
+Desde la raíz del repositorio, ejecuta la suite PHPUnit de la base HTTP. Usa la composición de la aplicación y una sonda MySQL simulada.
+
+```sh
+docker compose -f compose.test.yaml run --build --rm --no-deps -T tests composer test:http
+```
+
+La suite HTTP completó 14 pruebas y 291 aserciones con PHP 8.4.28 y PHPUnit 13.4.8.
+
+Para la suite de persistencia, el servicio `tests` invoca `composer test:integration` y su código de salida indica el resultado.
 
 ```sh
 docker compose -f compose.test.yaml up --build --attach tests --exit-code-from tests

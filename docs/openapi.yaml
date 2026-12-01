@@ -2,15 +2,83 @@ openapi: 3.1.0
 info:
   title: Contact Manager API
   version: 0.1.0
-  description: Contrato propuesto; solo /health está en el arranque. Actualizar al implementar.
+  description: |
+    Contrato de `GET /health` y diseño previsto de `/api/contacts`.
+    En las respuestas generadas por PHP, `X-Request-ID` identifica la solicitud.
+    Los errores genéricos incluyen ese mismo valor en `request_id`.
+    El router devuelve 404 para rutas desconocidas y 405 con `Allow` para
+    métodos sin registrar en una ruta conocida.
 paths:
   /health:
     get:
-      summary: Readiness de la aplicación y MySQL
+      summary: Comprueba la disponibilidad de MySQL
       responses:
-        '200': {description: Disponible}
-        '503': {description: No disponible}
+        '200':
+          description: MySQL respondió a la comprobación.
+          headers:
+            X-Request-ID: {$ref: '#/components/headers/RequestId'}
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+            X-Content-Type-Options: {$ref: '#/components/headers/NoSniff'}
+            Referrer-Policy: {$ref: '#/components/headers/NoReferrer'}
+            X-Frame-Options: {$ref: '#/components/headers/FrameDeny'}
+            Content-Security-Policy: {$ref: '#/components/headers/SameOriginCsp'}
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, database]
+                additionalProperties: false
+                properties:
+                  status: {type: string, const: healthy}
+                  database: {type: string, const: connected}
+              example: {status: healthy, database: connected}
+        '400':
+          description: La aplicación detectó una solicitud inválida antes del enrutamiento.
+          headers:
+            X-Request-ID: {$ref: '#/components/headers/RequestId'}
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+            X-Content-Type-Options: {$ref: '#/components/headers/NoSniff'}
+            Referrer-Policy: {$ref: '#/components/headers/NoReferrer'}
+            X-Frame-Options: {$ref: '#/components/headers/FrameDeny'}
+            Content-Security-Policy: {$ref: '#/components/headers/SameOriginCsp'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+              example: {message: 'Solicitud inválida.', request_id: '0123456789abcdef0123456789abcdef'}
+        '500':
+          description: Ocurrió un fallo HTTP inesperado.
+          headers:
+            X-Request-ID: {$ref: '#/components/headers/RequestId'}
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+            X-Content-Type-Options: {$ref: '#/components/headers/NoSniff'}
+            Referrer-Policy: {$ref: '#/components/headers/NoReferrer'}
+            X-Frame-Options: {$ref: '#/components/headers/FrameDeny'}
+            Content-Security-Policy: {$ref: '#/components/headers/SameOriginCsp'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+              example: {message: 'Ocurrió un error interno.', request_id: '0123456789abcdef0123456789abcdef'}
+        '503':
+          description: MySQL no está disponible. El identificador se devuelve en la cabecera.
+          headers:
+            X-Request-ID: {$ref: '#/components/headers/RequestId'}
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+            X-Content-Type-Options: {$ref: '#/components/headers/NoSniff'}
+            Referrer-Policy: {$ref: '#/components/headers/NoReferrer'}
+            X-Frame-Options: {$ref: '#/components/headers/FrameDeny'}
+            Content-Security-Policy: {$ref: '#/components/headers/SameOriginCsp'}
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, database]
+                additionalProperties: false
+                properties:
+                  status: {type: string, const: unavailable}
+                  database: {type: string, const: unavailable}
+              example: {status: unavailable, database: unavailable}
   /api/contacts:
+    description: Operaciones previstas de registro y consulta de contactos.
     get:
       summary: Listado de contactos (hasta ocho por página)
       parameters:
@@ -71,7 +139,34 @@ paths:
         '429': {description: Límite excedido si se implementa rate limit}
         '500': {description: Error interno}
 components:
+  headers:
+    RequestId:
+      description: Identificador generado por el servidor para correlacionar la respuesta y los logs.
+      required: true
+      schema: {$ref: '#/components/schemas/RequestId'}
+    NoStore:
+      required: true
+      schema: {type: string, const: no-store}
+    NoSniff:
+      required: true
+      schema: {type: string, const: nosniff}
+    NoReferrer:
+      required: true
+      schema: {type: string, const: no-referrer}
+    FrameDeny:
+      required: true
+      schema: {type: string, const: DENY}
+    SameOriginCsp:
+      required: true
+      schema:
+        type: string
+        const: >-
+          default-src 'self'; base-uri 'none'; object-src 'none';
+          frame-ancestors 'none'; form-action 'self'
   schemas:
+    RequestId:
+      type: string
+      pattern: '^[a-f0-9]{32}$'
     CreateContact:
       type: object
       required: [name, email]
@@ -90,10 +185,12 @@ components:
         created_at: {type: string, format: date-time}
     Error:
       type: object
-      required: [message]
+      required: [message, request_id]
+      additionalProperties: false
       properties:
-        message: {type: string}
-        request_id: {type: string}
+        message: {type: string, description: Mensaje público en español.}
+        request_id: {$ref: '#/components/schemas/RequestId'}
         errors:
           type: object
+          description: Mensajes públicos por campo en errores de validación.
           additionalProperties: {type: string}

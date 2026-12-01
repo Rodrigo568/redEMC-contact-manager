@@ -25,6 +25,7 @@
         }
     },
     "scripts": {
+        "test:http": "@php vendor/bin/phpunit --testsuite http",
         "test:integration": "@php vendor/bin/phpunit --testsuite integration"
     },
     "config": {

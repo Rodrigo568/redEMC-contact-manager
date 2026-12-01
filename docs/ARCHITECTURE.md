@@ -33,7 +33,7 @@ Dependencias mediante constructor y composición centralizada. Se aplicará SOLI
 Base HTTP
 ---------
 
-`public/index.php` compone las factories, las rutas y la cola de middleware. Diactoros construye la solicitud PSR-7 y las respuestas mediante factories PSR-17. Stratigility ejecuta la cola PSR-15 y `SapiEmitter` emite la respuesta final en Apache.
+`public/index.php` conecta Monolog y la sonda MySQL con `HttpApplicationFactory`, que compone las factories, las rutas y la cola de middleware. La suite HTTP usa la misma composición con una sonda simulada. Diactoros construye la solicitud PSR-7 y las respuestas mediante factories PSR-17. Stratigility ejecuta la cola PSR-15 y `SapiEmitter` emite la respuesta final en Apache.
 
 `HttpApplication` genera el Request ID antes de construir la solicitud y comparte el contexto con la cola. El middleware de registro envuelve al de cabeceras, que a su vez envuelve al manejador central de excepciones. Al regresar del router, la respuesta recibe primero las cabeceras y luego se registra su estado final. Los fallos al preparar la solicitud o fuera del manejador usan el mismo generador de errores, las mismas cabeceras y el mismo registro.
 
