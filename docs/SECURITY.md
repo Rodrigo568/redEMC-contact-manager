@@ -8,9 +8,18 @@
 | Abuso de demo pública   | Limitar body, validar Content-Type y método; rate limit razonable con 429/Retry-After si se implementa. No depender de memoria PHP por request, no confiar ciegamente en X-Forwarded-For; documentar almacenamiento y proxy. |
 | Cross-origin writes     | API JSON same-origin, no CORS abierto, rechazar origen ajeno cuando presente; no reemplaza autenticación.                                                                                                                    |
 | Exposición de secretos  | .env fuera de Git, document root public/, DB privada, permisos mínimos, revisar historial y logs.                                                                                                                            |
-| PII                     | Aviso visible de datos ficticios; no registrar email/teléfono/nombre/body/query string. Logs solo evento, request ID, status y duración; sanitizar excepciones SQL.                                                          |
-| Fallos internos         | APP_DEBUG=false en producción; errores genéricos con Request ID; no stack trace al navegador.                                                                                                                                |
+| PII                     | La aplicación registra un evento fijo, Request ID, método reconocido, ruta registrada, estado, duración y un código interno cuando corresponde. Excluye URLs crudas, queries, cuerpos, cabeceras entrantes, credenciales, datos personales y excepciones originales. La demo prevé un aviso de datos ficticios. |
+| Fallos internos         | Los errores públicos genéricos se presentan en español con Request ID. Los diagnósticos usan valores controlados en inglés y las trazas quedan fuera de las respuestas. Mantener `APP_DEBUG=false` en producción. |
 | Dependencias            | Lockfiles, composer audit/npm audit, revisar alertas; HTTPS y headers de seguridad.                                                                                                                                          |
+
+Política de respuestas HTTP
+---------------------------
+
+Las respuestas que genera la aplicación PHP incluyen `X-Request-ID`, `X-Content-Type-Options`, `Referrer-Policy`, protección contra enmarcado y una CSP de mismo origen. Las respuestas que Apache o Railway generan directamente se rigen por la configuración de esa capa. La activación de HSTS queda pendiente de revisar el HTTPS de producción.
+
+La política aplica `Cache-Control: no-store` a las respuestas PHP, incluidos los futuros datos de contactos. La CSP limita los recursos al mismo origen y bloquea el código inline. La compatibilidad de Bootstrap, jQuery, iconos y Swagger UI se revisará cuando se sirvan sus recursos locales.
+
+El servidor genera un ID nuevo por solicitud. Los errores genéricos devuelven `message` y `request_id`, con `errors` como objeto opcional de mensajes por campo. El cuerpo del 503 de `/health` conserva su formato de disponibilidad y se correlaciona por la cabecera. Monolog escribe JSON en stderr con una lista cerrada de campos. Un fallo del logger deja disponible la respuesta HTTP. El log de acceso de Apache registra el estado y la duración.
 
 No se contempla un mecanismo de autenticación en esta versión, dado que la aplicación tiene como finalidad demostrar las funcionalidades de registro y consulta de contactos.
 

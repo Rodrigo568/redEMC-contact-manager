@@ -3,7 +3,7 @@ Contact Manager
 
 Prueba técnica de desarrollo web. Aplicación para registrar y consultar contactos, utilizando PHP, MySQL, HTML, CSS, Bootstrap y jQuery.
 
-**Estado:** proyecto en desarrollo. El esquema de contactos y su inicialización local están disponibles. Las funcionalidades y verificaciones previstas se encuentran en `docs/`.
+**Estado:** proyecto en desarrollo. El esquema de contactos, su inicialización local y la base HTTP están disponibles. Las funcionalidades y verificaciones previstas se encuentran en `docs/`.
 
 Esquema local de contactos
 --------------------------
@@ -33,6 +33,33 @@ SHOW INDEX FROM contacts;
 `CREATE TABLE IF NOT EXISTS` permite reaplicar el archivo y conserva la definición y las filas de `contacts` si la tabla ya existe. Compara `SHOW CREATE TABLE` con `database/schema.sql` para verificar la definición instalada.
 
 La verificación local con MySQL 8.4.13 cubrió el arranque con un directorio de datos vacío, la reaplicación del esquema con filas existentes, los índices, los conflictos de unicidad y el rechazo de teléfonos inválidos.
+
+Comprobación manual de la base HTTP
+----------------------------------
+
+Desde la raíz, ejecuta el bloque en un puerto local libre. Usa un proyecto Compose separado para comprobar la caída y recuperación de su servicio MySQL.
+
+```sh
+(
+    set -e
+    export PORT=18080 DB_HOST=mysql DB_PORT=3306 DB_DATABASE=contacts_http_check DB_USERNAME=http_check
+    export DB_PASSWORD=local_http_check_password MYSQL_ROOT_PASSWORD=local_http_check_root_password
+    trap 'docker compose -p contacts-http-check down' EXIT
+
+    docker compose -p contacts-http-check up -d --build --wait
+    curl -si -H 'X-Request-ID: id-del-cliente' http://127.0.0.1:18080/health
+    curl -si http://127.0.0.1:18080/no-route
+    curl -si -X POST http://127.0.0.1:18080/health
+
+    docker compose -p contacts-http-check stop mysql
+    curl -si http://127.0.0.1:18080/health
+    docker compose -p contacts-http-check up -d --wait mysql
+    curl -si http://127.0.0.1:18080/health
+    docker compose -p contacts-http-check logs --no-color app
+)
+```
+
+La secuencia de `GET /health` es 200, 503 y 200. El 404 y el 405 devuelven JSON en español y el 405 incluye `Allow: GET`. Comprueba las cabeceras de seguridad y busca el valor de `X-Request-ID` en el registro JSON de cada solicitud.
 
 Pruebas de integración
 ----------------------

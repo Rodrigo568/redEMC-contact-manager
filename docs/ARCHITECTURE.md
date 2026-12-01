@@ -30,6 +30,15 @@ flowchart TD
 
 Dependencias mediante constructor y composición centralizada. Se aplicará SOLID de forma proporcional: una responsabilidad por componente, contratos pequeños y dependencias sobre interfaces cuando permitan sustitución o testing. Evitar interfaces y capas sin utilidad concreta.
 
+Base HTTP
+---------
+
+`public/index.php` compone las factories, las rutas y la cola de middleware. Diactoros construye la solicitud PSR-7 y las respuestas mediante factories PSR-17. Stratigility ejecuta la cola PSR-15 y `SapiEmitter` emite la respuesta final en Apache.
+
+`HttpApplication` genera el Request ID antes de construir la solicitud y comparte el contexto con la cola. El middleware de registro envuelve al de cabeceras, que a su vez envuelve al manejador central de excepciones. Al regresar del router, la respuesta recibe primero las cabeceras y luego se registra su estado final. Los fallos al preparar la solicitud o fuera del manejador usan el mismo generador de errores, las mismas cabeceras y el mismo registro.
+
+El router resuelve rutas exactas por método y devuelve 404 para rutas desconocidas o 405 con `Allow` cuando la ruta existe. Los handlers actuales sirven el HTML provisional de `GET /` y la disponibilidad de MySQL en `GET /health`. La sonda de `/health` abre la conexión al atender la solicitud y ejecuta `SELECT 1`.
+
 Modelo de datos
 ---------------
 
@@ -52,7 +61,7 @@ El modelo `Contact` es `readonly` y el repositorio usa `DateTimeImmutable` en UT
 ## Estándares y calidad
 
 - PSR-1 y PSR-12 para estilo; PSR-4 para autoloading; PSR-3 para logging mediante Monolog.
-- PSR-7, PSR-15 y PSR-17 para HTTP, middleware y factories cuando se incorpore una implementación existente. El arranque mínimo no pretende cumplir estos tres estándares todavía.
+- PSR-7, PSR-15 y PSR-17 para mensajes HTTP, handlers, middleware y factories.
 - Tipado estricto, nombres en inglés, PHPDoc para contratos, excepciones y tipos no expresables directamente. Evitar comentarios redundantes.
 - PHPStan, PHP_CodeSniffer y PHPUnit; Playwright para flujos de usuario. Dependencias con lockfiles y revisión de vulnerabilidades.
 - OpenAPI como contrato de API; Swagger UI como visualización del mismo documento, sin duplicar la especificación en atributos PHP.

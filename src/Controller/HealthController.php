@@ -4,26 +4,31 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
-use App\Database\Connection;
-use Throwable;
+use App\Http\ErrorCode;
+use App\Http\JsonResponder;
+use App\Http\RequestContext;
+use Closure;
+use Psr\Http\Message\ResponseInterface;
+use Psr\Http\Message\ServerRequestInterface;
+use Psr\Http\Server\RequestHandlerInterface;
 
-final class HealthController
+final readonly class HealthController implements RequestHandlerInterface
 {
-    public function show(): void
+    /** @param Closure(): bool $databaseReady Sonda perezosa de disponibilidad de MySQL. */
+    public function __construct(
+        private Closure $databaseReady,
+        private JsonResponder $json,
+    ) {
+    }
+
+    public function handle(ServerRequestInterface $request): ResponseInterface
     {
-        header('Content-Type: application/json; charset=utf-8');
-        header('Cache-Control: no-store');
-        try {
-            $pdo = Connection::fromEnvironment();
-            if ((int) $pdo->query('SELECT 1')->fetchColumn() !== 1) {
-                throw new \RuntimeException('Database readiness failed');
-            }
-            http_response_code(200);
-            echo json_encode(['status' => 'healthy', 'database' => 'connected'], JSON_THROW_ON_ERROR);
-        } catch (Throwable) {
-            error_log('health.database_unavailable');
-            http_response_code(503);
-            echo json_encode(['status' => 'unavailable', 'database' => 'unavailable'], JSON_THROW_ON_ERROR);
+        if (($this->databaseReady)()) {
+            return $this->json->respond(200, ['status' => 'healthy', 'database' => 'connected']);
         }
+
+        RequestContext::fromRequest($request)->errorCode = ErrorCode::DatabaseUnavailable;
+
+        return $this->json->respond(503, ['status' => 'unavailable', 'database' => 'unavailable']);
     }
 }
