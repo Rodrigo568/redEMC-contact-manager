@@ -1,0 +1,12 @@
+.env
+.env.*
+!.env.example
+/vendor/
+/node_modules/
+/.phpunit.cache/
+/test-results/
+/playwright-report/
+/coverage/
+*.log
+DEVELOPMENT_JOURNAL.md
+.DS_Store
