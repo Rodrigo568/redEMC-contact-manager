@@ -42,8 +42,10 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
+      - name: Run unit PHPUnit tests
+        run: docker compose -f compose.test.yaml run --build --rm --no-deps -T tests composer test:unit
       - name: Run HTTP PHPUnit tests
-        run: docker compose -f compose.test.yaml run --build --rm --no-deps -T tests composer test:http
+        run: docker compose -f compose.test.yaml run --rm --no-deps -T tests composer test:http
       - name: Cleanup
         if: always()
         run: docker compose -f compose.test.yaml down
@@ -63,3 +65,21 @@ jobs:
       - name: Cleanup
         if: always()
         run: docker compose -f compose.test.yaml down
+
+  api-integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      COMPOSE_PROJECT_NAME: redemc-contact-api-test
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Run the contacts API suite against Apache and MySQL
+        run: docker compose -f compose.test.yaml --profile api up --build --attach api-tests --exit-code-from api-tests api-tests
+      - name: Show test service logs on failure
+        if: failure()
+        run: docker compose -f compose.test.yaml --profile api logs --no-color
+      - name: Cleanup
+        if: always()
+        run: docker compose -f compose.test.yaml --profile api down --volumes

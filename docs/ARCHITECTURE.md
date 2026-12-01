@@ -30,14 +30,21 @@ flowchart TD
 
 Dependencias mediante constructor y composición centralizada. Se aplicará SOLID de forma proporcional: una responsabilidad por componente, contratos pequeños y dependencias sobre interfaces cuando permitan sustitución o testing. Evitar interfaces y capas sin utilidad concreta.
 
+Validación de contactos
+-----------------------
+
+`ContactValidator` valida todos los campos y devuelve un `CreateContactData` de solo lectura. Usa `intl` para normalizar el nombre a NFC y `mbstring` para medir su longitud en UTF-8. Si hay datos inválidos, `ContactValidationException` reúne los mensajes públicos en español por campo y conserva un diagnóstico fijo en inglés.
+
+`ContactService` recibe el contrato `ContactRepository` por constructor y solicita el alta una vez validado el DTO. También delega la paginación en el repositorio. La composición HTTP entrega una fábrica de PDO a `PdoContactRepository`, que la invoca en la primera operación de persistencia.
+
 Base HTTP
 ---------
 
-`public/index.php` conecta Monolog y la sonda MySQL con `HttpApplicationFactory`, que compone las factories, las rutas y la cola de middleware. La suite HTTP usa la misma composición con una sonda simulada. Diactoros construye la solicitud PSR-7 y las respuestas mediante factories PSR-17. Stratigility ejecuta la cola PSR-15 y `SapiEmitter` emite la respuesta final en Apache.
+`public/index.php` conecta Monolog, la sonda MySQL, el repositorio de contactos y los orígenes admitidos con `HttpApplicationFactory`, que compone las factories, las rutas y la cola de middleware. La suite HTTP usa la misma composición con una sonda y un repositorio simulados. Diactoros construye la solicitud PSR-7 y las respuestas mediante factories PSR-17. Stratigility ejecuta la cola PSR-15 y `SapiEmitter` emite la respuesta final en Apache.
 
 `HttpApplication` genera el Request ID antes de construir la solicitud y comparte el contexto con la cola. El middleware de registro envuelve al de cabeceras, que a su vez envuelve al manejador central de excepciones. Al regresar del router, la respuesta recibe primero las cabeceras y luego se registra su estado final. Los fallos al preparar la solicitud o fuera del manejador usan el mismo generador de errores, las mismas cabeceras y el mismo registro.
 
-El router resuelve rutas exactas por método y devuelve 404 para rutas desconocidas o 405 con `Allow` cuando la ruta existe. Los handlers actuales sirven el HTML provisional de `GET /` y la disponibilidad de MySQL en `GET /health`. La sonda de `/health` abre la conexión al atender la solicitud y ejecuta `SELECT 1`.
+El router resuelve rutas exactas por método y devuelve 404 para rutas desconocidas o 405 con `Allow` cuando la ruta existe. `GET /` sirve el HTML provisional. La sonda de `GET /health` abre la conexión al atender la solicitud y ejecuta `SELECT 1`. `ContactController` atiende `GET` y `POST /api/contacts`, verifica la entrada HTTP antes de invocar al servicio y serializa los contactos con fechas RFC 3339 en UTC. Usa `ErrorResponder` para los rechazos esperados.
 
 Modelo de datos
 ---------------

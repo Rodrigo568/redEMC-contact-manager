@@ -10,6 +10,7 @@ use App\Exception\DuplicatePhoneException;
 use App\Model\Contact;
 use App\Repository\PdoContactRepository;
 use App\Tests\Support\AfterCountStatement;
+use App\Tests\Support\IntegrationDatabase;
 use Closure;
 use InvalidArgumentException;
 use PDO;
@@ -24,17 +25,7 @@ final class PdoContactRepositoryTest extends TestCase
 
     protected function setUp(): void
     {
-        if (
-            getenv('DB_HOST') !== 'mysql-test'
-            || getenv('DB_PORT') !== '3306'
-            || getenv('DB_DATABASE') !== 'contacts_test'
-            || getenv('DB_USERNAME') !== 'contacts_test'
-        ) {
-            self::fail('Run the integration suite with compose.test.yaml.');
-        }
-
-        $this->connection = Connection::fromEnvironment();
-        $this->connection->exec('TRUNCATE TABLE contacts');
+        $this->connection = IntegrationDatabase::reset();
         $this->repository = new PdoContactRepository($this->connection);
     }
 

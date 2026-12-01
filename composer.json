@@ -4,6 +4,8 @@
     "type": "project",
     "require": {
         "php": "~8.4.0",
+        "ext-intl": "*",
+        "ext-mbstring": "*",
         "ext-pdo": "*",
         "ext-pdo_mysql": "*",
         "laminas/laminas-diactoros": "^3.10",
@@ -25,8 +27,10 @@
         }
     },
     "scripts": {
+        "test:unit": "@php vendor/bin/phpunit --testsuite unit",
         "test:http": "@php vendor/bin/phpunit --testsuite http",
-        "test:integration": "@php vendor/bin/phpunit --testsuite integration"
+        "test:integration": "@php vendor/bin/phpunit --testsuite integration",
+        "test:api": "@php vendor/bin/phpunit --testsuite api"
     },
     "config": {
         "sort-packages": true,

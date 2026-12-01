@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Database\Connection;
 use App\Http\HttpApplicationFactory;
+use App\Repository\PdoContactRepository;
 use Laminas\Diactoros\ServerRequestFactory;
 use Laminas\Diactoros\ServerRequestFilter\DoNotFilter;
 use Laminas\HttpHandlerRunner\Emitter\SapiEmitter;
@@ -25,7 +26,13 @@ $databaseReady = static function (): bool {
     }
 };
 
-$application = HttpApplicationFactory::create(new Logger('http', [$logOutput]), $databaseReady);
+$allowedOrigins = array_map(trim(...), explode(',', (string) getenv('APP_ALLOWED_ORIGINS')));
+$application = HttpApplicationFactory::create(
+    new Logger('http', [$logOutput]),
+    $databaseReady,
+    new PdoContactRepository(Connection::fromEnvironment(...)),
+    $allowedOrigins,
+);
 $response = $application->handle(
     static fn (): ServerRequestInterface => ServerRequestFactory::fromGlobals(requestFilter: new DoNotFilter()),
 );
