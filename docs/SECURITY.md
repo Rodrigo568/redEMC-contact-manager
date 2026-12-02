@@ -8,7 +8,7 @@
 | Abuso de demo pública   | Limitar body, validar Content-Type y método; rate limit razonable con 429/Retry-After si se implementa. No depender de memoria PHP por request, no confiar ciegamente en X-Forwarded-For; documentar almacenamiento y proxy. |
 | Cross-origin writes     | API JSON same-origin, no CORS abierto, rechazar origen ajeno cuando presente; no reemplaza autenticación.                                                                                                                    |
 | Exposición de secretos  | .env fuera de Git, document root public/, DB privada, permisos mínimos, revisar historial y logs.                                                                                                                            |
-| PII                     | La aplicación registra un evento fijo, Request ID, método reconocido, ruta registrada, estado, duración y un código interno cuando corresponde. Excluye URLs crudas, queries, cuerpos, cabeceras entrantes, credenciales, datos personales y excepciones originales. La demo prevé un aviso de datos ficticios. |
+| PII                     | La aplicación registra un evento fijo, Request ID, método reconocido, ruta registrada, estado, duración y un código interno cuando corresponde. Excluye URLs crudas, queries, cuerpos, cabeceras entrantes, credenciales, datos personales y excepciones originales. |
 | Fallos internos         | Los errores públicos genéricos se presentan en español con Request ID. Los diagnósticos usan valores controlados en inglés y las trazas quedan fuera de las respuestas. Mantener `APP_DEBUG=false` en producción. |
 | Dependencias            | Lockfiles, composer audit/npm audit, revisar alertas; HTTPS y headers de seguridad.                                                                                                                                          |
 
@@ -17,7 +17,7 @@ Política de respuestas HTTP
 
 Las respuestas que genera la aplicación PHP incluyen `X-Request-ID`, `X-Content-Type-Options`, `Referrer-Policy`, protección contra enmarcado y una CSP de mismo origen. Las respuestas que Apache o Railway generan directamente se rigen por la configuración de esa capa. La activación de HSTS queda pendiente de revisar el HTTPS de producción.
 
-La política aplica `Cache-Control: no-store` a las respuestas PHP, incluidos los datos de contactos. La CSP limita los recursos al mismo origen y bloquea el código inline. La compatibilidad de Bootstrap, jQuery, iconos y Swagger UI se revisará cuando se sirvan sus recursos locales.
+La política aplica `Cache-Control: no-store` a las respuestas PHP, incluidos los datos de contactos. La CSP limita los recursos al mismo origen y bloquea el código inline. La vista usa el CSS de Bootstrap, la tipografía y los iconos locales. El selector de tema guarda únicamente la preferencia visual. Los datos ficticios de interfaz se conservan en el directorio de pruebas, excluido de la imagen de producción.
 
 `POST /api/contacts` admite cuerpos JSON en UTF-8 de hasta 8192 bytes. Cuando recibe `Origin`, compara el valor con la lista explícita `APP_ALLOWED_ORIGINS` y responde 403 si queda fuera de la lista. El control admite solicitudes sin `Origin` y es independiente de `Host`, de las cabeceras `X-Forwarded-*` y de la autenticación.
 

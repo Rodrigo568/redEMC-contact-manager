@@ -63,7 +63,15 @@ final class HttpApplicationTest extends TestCase
         self::assertSame(200, $response->getStatusCode());
         self::assertSame(0, $probeCalls);
         self::assertSame('text/html; charset=utf-8', $response->getHeaderLine('Content-Type'));
-        self::assertStringContainsString('Entorno inicial de desarrollo.', (string) $response->getBody());
+        $html = (string) $response->getBody();
+        self::assertStringContainsString('<h1>Contactos</h1>', $html);
+        self::assertStringContainsString('id="contact-name" name="name" type="text" required', $html);
+        self::assertStringContainsString('id="contact-email" name="email" type="email" required', $html);
+        self::assertStringContainsString('/assets/js/theme.js', $html);
+        self::assertStringContainsString('id="contact-row-template"', $html);
+        self::assertStringNotContainsString('/assets/js/preview.js', $html);
+        self::assertStringNotContainsString('data-preview-', $html);
+        self::assertStringNotContainsString('example.invalid', $html);
         self::assertSecurityHeaders($response);
         $records = $this->logRecords();
         self::assertCount(1, $records);

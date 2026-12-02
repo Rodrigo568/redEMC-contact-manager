@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="es-UY" data-bs-theme="light">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <title>Contactos</title>
+    <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+    <script src="/assets/js/theme.js"></script>
+    <link rel="stylesheet" href="/assets/third-party/bootstrap/5.3.9/bootstrap.min.css">
+    <link rel="stylesheet" href="/assets/css/contacts.css">
+</head>
+<body>
+    <a class="skip-link visually-hidden-focusable" href="#content">Ir al contenido</a>
+
+    <header class="app-header">
+        <div class="container app-container header-layout">
+            <div class="app-title">
+                <svg class="icon" aria-hidden="true" focusable="false">
+                    <use href="/assets/third-party/lucide/1.81.0/icons.svg#book-user"></use>
+                </svg>
+                <h1>Contactos</h1>
+            </div>
+            <div class="theme-picker" data-theme-picker hidden>
+                <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Tema"
+                    aria-describedby="theme-preference" aria-haspopup="menu" aria-expanded="false"
+                    aria-controls="theme-menu">
+                    <svg class="icon" aria-hidden="true" focusable="false">
+                        <use href="/assets/third-party/lucide/1.81.0/icons.svg#sun" data-theme-icon></use>
+                    </svg>
+                    <svg class="icon theme-chevron" aria-hidden="true" focusable="false">
+                        <use href="/assets/third-party/lucide/1.81.0/icons.svg#chevron-down"></use>
+                    </svg>
+                </button>
+                <span class="visually-hidden" id="theme-preference">Modo claro</span>
+                <div class="theme-menu" id="theme-menu" role="menu" aria-labelledby="theme-toggle" hidden>
+                    <button class="theme-option" type="button" role="menuitemradio" tabindex="-1"
+                        aria-checked="true" data-theme-option="light">
+                        <svg class="icon" aria-hidden="true" focusable="false">
+                            <use href="/assets/third-party/lucide/1.81.0/icons.svg#sun"></use>
+                        </svg>
+                        <span>Modo claro</span>
+                        <svg class="icon theme-check" aria-hidden="true" focusable="false">
+                            <use href="/assets/third-party/lucide/1.81.0/icons.svg#check"></use>
+                        </svg>
+                    </button>
+                    <button class="theme-option" type="button" role="menuitemradio" tabindex="-1"
+                        aria-checked="false" data-theme-option="dark">
+                        <svg class="icon" aria-hidden="true" focusable="false">
+                            <use href="/assets/third-party/lucide/1.81.0/icons.svg#moon"></use>
+                        </svg>
+                        <span>Modo oscuro</span>
+                        <svg class="icon theme-check" aria-hidden="true" focusable="false">
+                            <use href="/assets/third-party/lucide/1.81.0/icons.svg#check"></use>
+                        </svg>
+                    </button>
+                    <button class="theme-option" type="button" role="menuitemradio" tabindex="-1"
+                        aria-checked="false" data-theme-option="system">
+                        <svg class="icon" aria-hidden="true" focusable="false">
+                            <use href="/assets/third-party/lucide/1.81.0/icons.svg#monitor"></use>
+                        </svg>
+                        <span>Usar sistema</span>
+                        <svg class="icon theme-check" aria-hidden="true" focusable="false">
+                            <use href="/assets/third-party/lucide/1.81.0/icons.svg#check"></use>
+                        </svg>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <main id="content" class="container app-container app-main" tabindex="-1">
+        <div class="row g-0 contact-layout">
+            <section class="col-12 col-lg-4 contact-entry" aria-labelledby="new-contact-title">
+                <h2 id="new-contact-title">Nuevo contacto</h2>
+                <p class="required-note">Los campos con asterisco (<span class="required-mark">*</span>) son obligatorios.</p>
+                <fieldset class="contact-fields">
+                    <legend class="visually-hidden">Datos del contacto</legend>
+                    <div class="contact-field">
+                        <label for="contact-name">Nombre <span class="required-mark" aria-hidden="true">*</span></label>
+                        <input class="form-control" id="contact-name" name="name" type="text" required
+                            placeholder="Ej. Rodrigo Doldan">
+                    </div>
+                    <div class="contact-field">
+                        <label for="contact-email">Email <span class="required-mark" aria-hidden="true">*</span></label>
+                        <input class="form-control" id="contact-email" name="email" type="email" required
+                            placeholder="Ej. rodrigo@mail.com">
+                    </div>
+                    <div class="contact-field">
+                        <label for="contact-phone">Celular <span class="optional-label">(opcional)</span></label>
+                        <input class="form-control" id="contact-phone" name="phone" type="tel"
+                            placeholder="Ej. 091234567" aria-describedby="phone-hint">
+                        <p class="field-hint" id="phone-hint">Nueve dígitos, empezando por 09.</p>
+                    </div>
+                </fieldset>
+                <div data-form-feedback></div>
+            </section>
+
+            <section class="col-12 col-lg-8 directory" aria-labelledby="directory-title">
+                <header class="directory-heading">
+                    <h2 id="directory-title">Directorio</h2>
+                    <span class="directory-count" role="status" data-directory-count></span>
+                    <span class="directory-column-label directory-contact-label" aria-hidden="true">Contacto</span>
+                    <span class="directory-column-label" aria-hidden="true">Celular</span>
+                    <span class="directory-column-label" aria-hidden="true">Fecha de alta</span>
+                </header>
+                <div class="directory-content" data-directory-content>
+                    <div class="directory-state">
+                        <svg class="icon" aria-hidden="true" focusable="false">
+                            <use href="/assets/third-party/lucide/1.81.0/icons.svg#book-user"></use>
+                        </svg>
+                        <h3>Directorio en preparación</h3>
+                        <p>Los contactos aparecerán cuando se habilite el registro.</p>
+                    </div>
+                    <ul class="contact-list" role="list" hidden></ul>
+                </div>
+            </section>
+        </div>
+    </main>
+
+    <template id="contact-row-template">
+        <li class="contact-row">
+            <div class="contact-identity">
+                <span class="contact-avatar" aria-hidden="true"></span>
+                <div class="contact-details">
+                    <p class="contact-name"></p>
+                    <p class="contact-email"></p>
+                </div>
+            </div>
+            <dl class="contact-meta">
+                <div class="contact-meta-item">
+                    <dt class="contact-meta-label">Celular</dt>
+                    <dd>
+                        <svg class="icon" aria-hidden="true" focusable="false">
+                            <use href="/assets/third-party/lucide/1.81.0/icons.svg#phone"></use>
+                        </svg>
+                        <span class="contact-phone"></span>
+                    </dd>
+                </div>
+                <div class="contact-meta-item">
+                    <dt class="contact-meta-label">Fecha de alta</dt>
+                    <dd>
+                        <svg class="icon" aria-hidden="true" focusable="false">
+                            <use href="/assets/third-party/lucide/1.81.0/icons.svg#calendar-days"></use>
+                        </svg>
+                        <time></time>
+                    </dd>
+                </div>
+            </dl>
+        </li>
+    </template>
+
+    <template id="directory-loading-template">
+        <div class="directory-state" role="status">
+            <svg class="icon loading-icon" aria-hidden="true" focusable="false">
+                <use href="/assets/third-party/lucide/1.81.0/icons.svg#loader-circle"></use>
+            </svg>
+            <h3>Cargando contactos</h3>
+        </div>
+    </template>
+
+    <template id="directory-empty-template">
+        <div class="directory-state" role="status">
+            <svg class="icon" aria-hidden="true" focusable="false">
+                <use href="/assets/third-party/lucide/1.81.0/icons.svg#users-round"></use>
+            </svg>
+            <h3>Todavía no hay contactos</h3>
+            <p>Los contactos que registres aparecerán aquí.</p>
+        </div>
+    </template>
+
+    <template id="directory-error-template">
+        <div class="directory-state directory-error" role="alert">
+            <svg class="icon" aria-hidden="true" focusable="false">
+                <use href="/assets/third-party/lucide/1.81.0/icons.svg#circle-alert"></use>
+            </svg>
+            <h3>No se pudo cargar el directorio</h3>
+            <p>Volvé a consultar cuando se restablezca la conexión.</p>
+        </div>
+    </template>
+
+    <template id="contact-success-template">
+        <div class="feedback feedback-success" role="status">
+            <svg class="icon" aria-hidden="true" focusable="false">
+                <use href="/assets/third-party/lucide/1.81.0/icons.svg#circle-check"></use>
+            </svg>
+            <p>El contacto se registró correctamente.</p>
+        </div>
+    </template>
+
+    <template id="contact-warning-template">
+        <div class="feedback feedback-warning" role="status">
+            <svg class="icon" aria-hidden="true" focusable="false">
+                <use href="/assets/third-party/lucide/1.81.0/icons.svg#triangle-alert"></use>
+            </svg>
+            <p>El contacto se guardó. Volvé a consultar el directorio para actualizarlo.</p>
+        </div>
+    </template>
+
+    <template id="contact-field-error-template">
+        <p class="field-error"></p>
+    </template>
+</body>
+</html>

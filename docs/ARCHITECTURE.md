@@ -44,7 +44,7 @@ Base HTTP
 
 `HttpApplication` genera el Request ID antes de construir la solicitud y comparte el contexto con la cola. El middleware de registro envuelve al de cabeceras, que a su vez envuelve al manejador central de excepciones. Al regresar del router, la respuesta recibe primero las cabeceras y luego se registra su estado final. Los fallos al preparar la solicitud o fuera del manejador usan el mismo generador de errores, las mismas cabeceras y el mismo registro.
 
-El router resuelve rutas exactas por método y devuelve 404 para rutas desconocidas o 405 con `Allow` cuando la ruta existe. `GET /` sirve el HTML provisional. La sonda de `GET /health` abre la conexión al atender la solicitud y ejecuta `SELECT 1`. `ContactController` atiende `GET` y `POST /api/contacts`, verifica la entrada HTTP antes de invocar al servicio y serializa los contactos con fechas RFC 3339 en UTC. Usa `ErrorResponder` para los rechazos esperados.
+El router resuelve rutas exactas por método y devuelve 404 para rutas desconocidas o 405 con `Allow` cuando la ruta existe. `GET /` sirve la vista de contactos desde `src/View/contacts.html`, sin abrir una conexión a MySQL. Apache entrega los estilos, scripts y demás recursos desde `public/assets/`. La sonda de `GET /health` abre la conexión al atender la solicitud y ejecuta `SELECT 1`. `ContactController` atiende `GET` y `POST /api/contacts`, verifica la entrada HTTP antes de invocar al servicio y serializa los contactos con fechas RFC 3339 en UTC. Usa `ErrorResponder` para los rechazos esperados.
 
 Modelo de datos
 ---------------

@@ -3,7 +3,21 @@ Contact Manager
 
 Prueba técnica de desarrollo web. Aplicación para registrar y consultar contactos, utilizando PHP, MySQL, HTML, CSS, Bootstrap y jQuery.
 
-El proyecto está en desarrollo y ya dispone del esquema, la base HTTP y los endpoints de registro y consulta de contactos. Las funcionalidades y verificaciones previstas se encuentran en `docs/`.
+El proyecto dispone del esquema, los endpoints de contactos y la primera versión visual de la interfaz. El registro y el listado de la interfaz se conectarán en la siguiente etapa.
+
+Interfaz de contactos en local
+------------------------------
+
+Desde la raíz del repositorio, construí y ejecutá la imagen de producción en un puerto local libre. La vista se puede revisar sin iniciar un servicio MySQL.
+
+```sh
+docker build --target production -t redemc-contact-ui:local .
+docker run --rm -p 127.0.0.1:18085:8080 redemc-contact-ui:local
+```
+
+Abrí [la interfaz](http://127.0.0.1:18085/). El directorio muestra su estado inicial hasta que se integre con la API. El tema claro se aplica por defecto. El menú **Tema** permite elegir **Modo claro**, **Modo oscuro** o **Usar sistema** y recuerda la elección en el navegador. Cerrá el contenedor con `Ctrl+C` al terminar.
+
+Los recursos de terceros se sirven desde el mismo origen. Las versiones, distribuciones y licencias figuran en `public/assets/third-party/README.md`.
 
 Esquema local de contactos
 --------------------------
@@ -171,7 +185,7 @@ Desde la raíz del repositorio, ejecuta la suite PHPUnit de la base HTTP. Usa la
 docker compose -f compose.test.yaml run --build --rm --no-deps -T tests composer test:http
 ```
 
-La suite HTTP completó 14 pruebas y 291 aserciones con PHP 8.4.28 y PHPUnit 13.4.8.
+La suite HTTP completó 14 pruebas y 294 aserciones con PHP 8.4.28 y PHPUnit 13.4.8.
 
 Para la suite de persistencia, el servicio `tests` invoca `composer test:integration` y su código de salida indica el resultado.
 
@@ -197,7 +211,7 @@ La suite de la API pasa por Apache y PHP reales, y comprueba las filas en MySQL.
 )
 ```
 
-Con PHP 8.4.28, PHPUnit 13.4.8 y MySQL 8.4.13, la suite de la API completó 29 pruebas y 1199 aserciones. Las cuatro suites completaron 130 pruebas y 1651 aserciones en una ejecución conjunta en orden aleatorio.
+Con PHP 8.4.28, PHPUnit 13.4.8 y MySQL 8.4.13, la suite de la API completó 29 pruebas y 1199 aserciones. Las cuatro suites completaron 130 pruebas y 1654 aserciones en una ejecución conjunta en orden aleatorio.
 
 Verificación local del repositorio
 ----------------------------------

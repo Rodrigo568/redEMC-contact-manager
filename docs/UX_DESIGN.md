@@ -13,11 +13,15 @@ Aplicar las 10 heurísticas de Nielsen como criterios de diseño, no como declar
 | Flexibilidad y eficiencia          | Teclado, búsqueda, paginación y foco lógico; no forzar mouse.                                             |
 | Diseño estético y minimalista      | Jerarquía clara; formulario y listado protagonistas; sin decoración que compita.                          |
 | Reconocer/diagnosticar/recuperarse | Mensajes específicos y accionables; foco en primer error; diferenciar alta exitosa de fallo de recarga.   |
-| Ayuda y documentación              | Ayuda breve inline y aviso de datos ficticios; no manual innecesario.                                     |
+| Ayuda y documentación              | Indicaciones breves junto a los campos que las requieren.                                                |
 
 ## Layout propuesto
 
-Escritorio: encabezado breve, formulario a izquierda, listado a derecha; móvil: bloques verticales. Divs con listas/roles semánticos cuando corresponda, sin tabla HTML.
+En escritorio, el formulario ocupa un tercio y el directorio dos tercios. Un divisor separa ambas secciones sobre la misma superficie. A menos de 992 px, se apilan en orden de lectura. El directorio utiliza una lista semántica con iniciales, nombre y email agrupados, y separadores finos entre contactos. Desde 768 px, los encabezados Contacto, Celular y Fecha de alta se alinean con los datos, en texto secundario sobre la misma superficie. En pantallas más estrechas, el celular y la fecha se agrupan debajo de la identidad y se distinguen por su icono y etiqueta. Los nombres y correos largos pueden ocupar varias líneas.
+
+La vista usa Instrument Sans y Lucide. El azul destaca el foco. El tema claro se aplica por defecto. El menú de tema indica la opción activa y guarda la elección en `localStorage`. La opción **Usar sistema** sigue los cambios de `prefers-color-scheme`. El menú admite las flechas y se cierra con Escape, que devuelve el foco al botón. El efecto de cambio se omite con movimiento reducido. Los estados de error, aviso y confirmación tienen texto, icono o asociación con el campo y colores propios para cada tema.
+
+Nombre y email tienen el atributo `required`, una etiqueta visible con asterisco rojo y una leyenda junto a los campos. El celular se identifica como opcional y muestra un ejemplo del formato. Las plantillas de fila y de estados están disponibles para la integración con la API. Los contactos ficticios se conservan en `tests/Fixtures/directory-contacts.json` para las comprobaciones de la interfaz.
 
 ## Evaluación antes de entrega
 
