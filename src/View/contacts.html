@@ -7,6 +7,7 @@
     <title>Contactos</title>
     <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
     <script src="/assets/js/theme.js"></script>
+    <script type="module" src="/assets/js/contacts.js"></script>
     <link rel="stylesheet" href="/assets/third-party/bootstrap/5.3.9/bootstrap.min.css">
     <link rel="stylesheet" href="/assets/css/contacts.css">
 </head>
@@ -74,48 +75,95 @@
             <section class="col-12 col-lg-4 contact-entry" aria-labelledby="new-contact-title">
                 <h2 id="new-contact-title">Nuevo contacto</h2>
                 <p class="required-note">Los campos con asterisco (<span class="required-mark">*</span>) son obligatorios.</p>
-                <fieldset class="contact-fields">
-                    <legend class="visually-hidden">Datos del contacto</legend>
-                    <div class="contact-field">
-                        <label for="contact-name">Nombre <span class="required-mark" aria-hidden="true">*</span></label>
-                        <input class="form-control" id="contact-name" name="name" type="text" required
-                            placeholder="Ej. Rodrigo Doldan">
+                <form id="contact-form" method="post" action="/api/contacts" novalidate>
+                    <fieldset class="contact-fields" disabled>
+                        <legend class="visually-hidden">Datos del contacto</legend>
+                        <div class="contact-field">
+                            <label for="contact-name">Nombre <span class="required-mark" aria-hidden="true">*</span></label>
+                            <input class="form-control" id="contact-name" name="name" type="text" required
+                                autocomplete="name" placeholder="Ej. Rodrigo Doldan">
+                            <p class="field-error" id="name-error" hidden></p>
+                        </div>
+                        <div class="contact-field">
+                            <label for="contact-email">Email <span class="required-mark" aria-hidden="true">*</span></label>
+                            <input class="form-control" id="contact-email" name="email" type="text" required
+                                inputmode="email" autocomplete="email" autocapitalize="none" spellcheck="false"
+                                placeholder="Ej. rodrigo@mail.com">
+                            <p class="field-error" id="email-error" hidden></p>
+                        </div>
+                        <div class="contact-field">
+                            <label for="contact-phone">Celular <span class="optional-label">(opcional)</span></label>
+                            <input class="form-control" id="contact-phone" name="phone" type="tel"
+                                inputmode="numeric" autocomplete="tel-national" placeholder="Ej. 091234567"
+                                aria-describedby="phone-hint">
+                            <p class="field-hint" id="phone-hint">Nueve dígitos, empezando por 09.</p>
+                            <p class="field-error" id="phone-error" hidden></p>
+                        </div>
+                        <button class="primary-action" type="submit" data-register>
+                            <svg class="icon loading-icon" aria-hidden="true" focusable="false" data-register-spinner hidden>
+                                <use href="/assets/third-party/lucide/1.81.0/icons.svg#loader-circle"></use>
+                            </svg>
+                            <span data-register-label>Registrar contacto</span>
+                        </button>
+                    </fieldset>
+                    <div class="visually-hidden" role="status" data-register-status></div>
+                    <div class="form-notice" role="status" data-form-success></div>
+                    <div class="visually-hidden" role="alert" data-form-alert></div>
+                    <div class="feedback feedback-warning form-notice" data-form-failure hidden>
+                        <svg class="icon" aria-hidden="true" focusable="false">
+                            <use href="/assets/third-party/lucide/1.81.0/icons.svg#triangle-alert"></use>
+                        </svg>
+                        <div class="feedback-content">
+                            <p data-form-error></p>
+                            <p class="request-reference" data-form-request-id hidden></p>
+                            <button class="secondary-action" type="button" data-review-directory hidden>Consultar directorio</button>
+                        </div>
                     </div>
-                    <div class="contact-field">
-                        <label for="contact-email">Email <span class="required-mark" aria-hidden="true">*</span></label>
-                        <input class="form-control" id="contact-email" name="email" type="email" required
-                            placeholder="Ej. rodrigo@mail.com">
-                    </div>
-                    <div class="contact-field">
-                        <label for="contact-phone">Celular <span class="optional-label">(opcional)</span></label>
-                        <input class="form-control" id="contact-phone" name="phone" type="tel"
-                            placeholder="Ej. 091234567" aria-describedby="phone-hint">
-                        <p class="field-hint" id="phone-hint">Nueve dígitos, empezando por 09.</p>
-                    </div>
-                </fieldset>
-                <div data-form-feedback></div>
+                </form>
             </section>
 
             <section class="col-12 col-lg-8 directory" aria-labelledby="directory-title">
                 <header class="directory-heading">
-                    <h2 id="directory-title">Directorio</h2>
-                    <span class="directory-count" role="status" data-directory-count></span>
+                    <h2 id="directory-title" tabindex="-1">Directorio</h2>
+                    <span class="directory-count" data-directory-count></span>
                     <span class="directory-column-label directory-contact-label" aria-hidden="true">Contacto</span>
                     <span class="directory-column-label" aria-hidden="true">Celular</span>
                     <span class="directory-column-label" aria-hidden="true">Fecha de alta</span>
                 </header>
-                <div class="directory-content" data-directory-content>
-                    <div class="directory-state">
-                        <svg class="icon" aria-hidden="true" focusable="false">
-                            <use href="/assets/third-party/lucide/1.81.0/icons.svg#book-user"></use>
-                        </svg>
-                        <h3>Directorio en preparación</h3>
-                        <p>Los contactos aparecerán cuando se habilite el registro.</p>
+                <p class="directory-progress" role="status" data-directory-status></p>
+                <div class="visually-hidden" role="alert" data-directory-alert></div>
+                <div class="feedback directory-failure" data-directory-failure hidden>
+                    <svg class="icon" aria-hidden="true" focusable="false">
+                        <use href="/assets/third-party/lucide/1.81.0/icons.svg#circle-alert"></use>
+                    </svg>
+                    <div class="feedback-content">
+                        <p data-directory-error></p>
+                        <p class="request-reference" data-directory-request-id hidden></p>
+                        <button class="secondary-action" type="button" data-directory-retry>Reintentar</button>
                     </div>
+                </div>
+                <div class="directory-content" data-directory-content>
+                    <div class="directory-state" data-directory-empty hidden>
+                        <svg class="icon" aria-hidden="true" focusable="false">
+                            <use href="/assets/third-party/lucide/1.81.0/icons.svg#users-round"></use>
+                        </svg>
+                        <h3>Todavía no hay contactos</h3>
+                        <p>Los contactos que registres aparecerán acá.</p>
+                    </div>
+                    <div class="directory-skeleton" data-directory-skeleton aria-hidden="true" hidden></div>
                     <ul class="contact-list" role="list" hidden></ul>
                 </div>
+                <footer class="directory-footer" data-directory-footer hidden>
+                    <p class="directory-range" data-directory-range></p>
+                    <nav class="directory-pagination" aria-label="Paginación de contactos" data-directory-pagination hidden>
+                        <button class="page-button page-direction" type="button" data-page-previous>Anterior</button>
+                        <div class="page-numbers" data-page-numbers></div>
+                        <button class="page-button page-direction" type="button" data-page-next>Siguiente</button>
+                    </nav>
+                </footer>
             </section>
         </div>
+        <noscript><p class="no-script">Activá JavaScript para registrar y consultar contactos.</p></noscript>
     </main>
 
     <template id="contact-row-template">
@@ -150,55 +198,29 @@
         </li>
     </template>
 
-    <template id="directory-loading-template">
-        <div class="directory-state" role="status">
-            <svg class="icon loading-icon" aria-hidden="true" focusable="false">
-                <use href="/assets/third-party/lucide/1.81.0/icons.svg#loader-circle"></use>
-            </svg>
-            <h3>Cargando contactos</h3>
-        </div>
-    </template>
-
-    <template id="directory-empty-template">
-        <div class="directory-state" role="status">
-            <svg class="icon" aria-hidden="true" focusable="false">
-                <use href="/assets/third-party/lucide/1.81.0/icons.svg#users-round"></use>
-            </svg>
-            <h3>Todavía no hay contactos</h3>
-            <p>Los contactos que registres aparecerán aquí.</p>
-        </div>
-    </template>
-
-    <template id="directory-error-template">
-        <div class="directory-state directory-error" role="alert">
-            <svg class="icon" aria-hidden="true" focusable="false">
-                <use href="/assets/third-party/lucide/1.81.0/icons.svg#circle-alert"></use>
-            </svg>
-            <h3>No se pudo cargar el directorio</h3>
-            <p>Volvé a consultar cuando se restablezca la conexión.</p>
+    <template id="directory-skeleton-template">
+        <div class="contact-row skeleton-row">
+            <div class="contact-identity">
+                <span class="contact-avatar skeleton-block"></span>
+                <div class="skeleton-identity">
+                    <span class="skeleton-block skeleton-name"></span>
+                    <span class="skeleton-block skeleton-email"></span>
+                </div>
+            </div>
+            <div class="contact-meta">
+                <span class="skeleton-block skeleton-meta"></span>
+                <span class="skeleton-block skeleton-meta"></span>
+            </div>
         </div>
     </template>
 
     <template id="contact-success-template">
-        <div class="feedback feedback-success" role="status">
+        <div class="feedback feedback-success">
             <svg class="icon" aria-hidden="true" focusable="false">
                 <use href="/assets/third-party/lucide/1.81.0/icons.svg#circle-check"></use>
             </svg>
-            <p>El contacto se registró correctamente.</p>
+            <p>Contacto registrado.</p>
         </div>
-    </template>
-
-    <template id="contact-warning-template">
-        <div class="feedback feedback-warning" role="status">
-            <svg class="icon" aria-hidden="true" focusable="false">
-                <use href="/assets/third-party/lucide/1.81.0/icons.svg#triangle-alert"></use>
-            </svg>
-            <p>El contacto se guardó. Volvé a consultar el directorio para actualizarlo.</p>
-        </div>
-    </template>
-
-    <template id="contact-field-error-template">
-        <p class="field-error"></p>
     </template>
 </body>
 </html>

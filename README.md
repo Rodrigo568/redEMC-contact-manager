@@ -3,19 +3,20 @@ Contact Manager
 
 Prueba técnica de desarrollo web. Aplicación para registrar y consultar contactos, utilizando PHP, MySQL, HTML, CSS, Bootstrap y jQuery.
 
-El proyecto dispone del esquema, los endpoints de contactos y la primera versión visual de la interfaz. El registro y el listado de la interfaz se conectarán en la siguiente etapa.
+La interfaz registra y consulta contactos mediante jQuery y AJAX. El directorio muestra hasta ocho contactos por página, del más reciente al más antiguo.
 
 Interfaz de contactos en local
 ------------------------------
 
-Desde la raíz del repositorio, construí y ejecutá la imagen de producción en un puerto local libre. La vista se puede revisar sin iniciar un servicio MySQL.
+Desde la raíz del repositorio, iniciá Apache y MySQL con Docker Compose. El esquema se aplica de forma automática cuando se inicializa un volumen nuevo.
 
 ```sh
-docker build --target production -t redemc-contact-ui:local .
-docker run --rm -p 127.0.0.1:18085:8080 redemc-contact-ui:local
+docker compose up -d --build --wait
 ```
 
-Abrí [la interfaz](http://127.0.0.1:18085/). El directorio muestra su estado inicial hasta que se integre con la API. El tema claro se aplica por defecto. El menú **Tema** permite elegir **Modo claro**, **Modo oscuro** o **Usar sistema** y recuerda la elección en el navegador. Cerrá el contenedor con `Ctrl+C` al terminar.
+En la interfaz local, registrá un contacto con datos ficticios y recargá para comprobar la persistencia. El menú **Tema** recuerda la elección en el navegador. Si configuraste `PORT` o `APP_ALLOWED_ORIGINS`, abrí la aplicación desde un origen permitido. [Interfaz local en el puerto 8080](http://127.0.0.1:8080/)
+
+Para revisar la recuperación, usá la pestaña Network del navegador y bloqueá temporalmente `*/api/contacts?page=*` mientras registrás un contacto. Después del `201`, quitá el bloqueo y usá **Reintentar** en el directorio. En Network se puede comprobar que se repite el GET de la primera página. Para ejecutar esta comprobación con una base descartable, usá el entorno descrito en **Comprobación manual de la API de contactos**.
 
 Los recursos de terceros se sirven desde el mismo origen. Las versiones, distribuciones y licencias figuran en `public/assets/third-party/README.md`.
 
@@ -185,7 +186,7 @@ Desde la raíz del repositorio, ejecuta la suite PHPUnit de la base HTTP. Usa la
 docker compose -f compose.test.yaml run --build --rm --no-deps -T tests composer test:http
 ```
 
-La suite HTTP completó 14 pruebas y 294 aserciones con PHP 8.4.28 y PHPUnit 13.4.8.
+La suite HTTP completó 14 pruebas y 301 aserciones con PHP 8.4.28 y PHPUnit 13.4.8.
 
 Para la suite de persistencia, el servicio `tests` invoca `composer test:integration` y su código de salida indica el resultado.
 
@@ -211,7 +212,7 @@ La suite de la API pasa por Apache y PHP reales, y comprueba las filas en MySQL.
 )
 ```
 
-Con PHP 8.4.28, PHPUnit 13.4.8 y MySQL 8.4.13, la suite de la API completó 29 pruebas y 1199 aserciones. Las cuatro suites completaron 130 pruebas y 1654 aserciones en una ejecución conjunta en orden aleatorio.
+Con PHP 8.4.28, PHPUnit 13.4.8 y MySQL 8.4.13, la suite de la API completó 29 pruebas y 1199 aserciones. Las cuatro suites completaron 130 pruebas y 1661 aserciones.
 
 Verificación local del repositorio
 ----------------------------------

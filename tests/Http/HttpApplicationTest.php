@@ -66,7 +66,10 @@ final class HttpApplicationTest extends TestCase
         $html = (string) $response->getBody();
         self::assertStringContainsString('<h1>Contactos</h1>', $html);
         self::assertStringContainsString('id="contact-name" name="name" type="text" required', $html);
-        self::assertStringContainsString('id="contact-email" name="email" type="email" required', $html);
+        self::assertStringContainsString('id="contact-email" name="email" type="text" required', $html);
+        self::assertStringContainsString('inputmode="email" autocomplete="email"', $html);
+        self::assertStringContainsString('id="contact-form" method="post" action="/api/contacts" novalidate', $html);
+        self::assertStringContainsString('/assets/js/contacts.js', $html);
         self::assertStringContainsString('/assets/js/theme.js', $html);
         self::assertStringContainsString('id="contact-row-template"', $html);
         self::assertStringNotContainsString('/assets/js/preview.js', $html);

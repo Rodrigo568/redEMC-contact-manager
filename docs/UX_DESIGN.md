@@ -21,7 +21,9 @@ En escritorio, el formulario ocupa un tercio y el directorio dos tercios. Un div
 
 La vista usa Instrument Sans y Lucide. El azul destaca el foco. El tema claro se aplica por defecto. El menú de tema indica la opción activa y guarda la elección en `localStorage`. La opción **Usar sistema** sigue los cambios de `prefers-color-scheme`. El menú admite las flechas y se cierra con Escape, que devuelve el foco al botón. El efecto de cambio se omite con movimiento reducido. Los estados de error, aviso y confirmación tienen texto, icono o asociación con el campo y colores propios para cada tema.
 
-Nombre y email tienen el atributo `required`, una etiqueta visible con asterisco rojo y una leyenda junto a los campos. El celular se identifica como opcional y muestra un ejemplo del formato. Las plantillas de fila y de estados están disponibles para la integración con la API. Los contactos ficticios se conservan en `tests/Fixtures/directory-contacts.json` para las comprobaciones de la interfaz.
+Nombre y email tienen el atributo `required`, una etiqueta visible con asterisco rojo y una leyenda junto a los campos. El celular se identifica como opcional y muestra un ejemplo del formato. La validación enfoca el primer campo con errores y asocia el mensaje con el input. Al corregirlo desaparece su error sin generar anuncios en cada pulsación. El botón **Registrar contacto** indica cuándo hay un alta en curso. El toast de confirmación se anuncia sin desplazar el foco.
+
+El directorio usa filas de carga en la consulta inicial y conserva la última página visible mientras se consulta otra. El pie muestra el rango real y, si hay más de una página, permite navegar con **Anterior**, **Siguiente** y un máximo de cinco números, reducido a tres en móvil. El alta confirmada vuelve a la primera página y destaca brevemente el contacto si está visible. Si falla esa consulta, **Reintentar** recupera el listado. Cuando el resultado del alta es incierto, **Consultar directorio** permite comprobarlo antes de volver a enviar.
 
 ## Evaluación antes de entrega
 
