@@ -17,6 +17,32 @@ use PHPUnit\Framework\TestCase;
 
 final class ContactServiceTest extends TestCase
 {
+    public function testNormalizesEditableValuesBeforeUpdating(): void
+    {
+        $updated = new Contact(7, 'María Peña', 'uno@example.invalid', null, new DateTimeImmutable('2025-01-01T00:00:00Z'));
+        $fingerprint = str_repeat('a', 64);
+        $repository = $this->createMock(ContactRepository::class);
+        $repository->expects(self::once())->method('update')
+            ->with(7, 'María Peña', 'uno@example.invalid', null, $fingerprint)
+            ->willReturn($updated);
+        $service = new ContactService($repository, new ContactValidator());
+
+        self::assertSame($updated, $service->update(7, [
+            'name' => " Mari\u{0301}a Pen\u{0303}a ", 'email' => 'UNO@example.invalid', 'phone' => '', 'id' => 82,
+        ], $fingerprint));
+    }
+
+    public function testRejectsAnInvalidUpdateBeforeUsingTheRepository(): void
+    {
+        $repository = $this->createMock(ContactRepository::class);
+        $repository->expects(self::never())->method('update');
+        $repository->expects(self::never())->method('find');
+        $service = new ContactService($repository, new ContactValidator());
+
+        $this->expectException(ContactValidationException::class);
+        $service->update(2, ['name' => 3], str_repeat('a', 64));
+    }
+
     public function testRegistersNormalizedValuesOnceAndReturnsThePersistedContact(): void
     {
         $contact = new Contact(

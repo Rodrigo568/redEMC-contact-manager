@@ -33,7 +33,7 @@ Dependencias mediante constructor y composición centralizada. Se aplicará SOLI
 Validación de contactos
 -----------------------
 
-`ContactValidator` valida todos los campos y devuelve un `CreateContactData` de solo lectura. Usa `intl` para normalizar el nombre a NFC y `mbstring` para medir su longitud en UTF-8. Si hay datos inválidos, `ContactValidationException` reúne los mensajes públicos en español por campo y conserva un diagnóstico fijo en inglés.
+`ContactValidator` valida todos los campos del alta y la edición y devuelve un DTO de solo lectura. Usa `intl` para normalizar el nombre a NFC y `mbstring` para medir su longitud en UTF-8. Si hay datos inválidos, `ContactValidationException` reúne los mensajes públicos en español por campo y conserva un diagnóstico fijo en inglés.
 
 `ContactService` recibe el contrato `ContactRepository` por constructor y solicita el alta una vez validado el DTO. También delega la paginación en el repositorio. La composición HTTP entrega una fábrica de PDO a `PdoContactRepository`, que la invoca en la primera operación de persistencia.
 
@@ -49,6 +49,10 @@ Base HTTP
 `HttpApplication` genera el Request ID antes de construir la solicitud y comparte el contexto con la cola. El middleware de registro envuelve al de cabeceras, que a su vez envuelve al manejador central de excepciones. Al regresar del router, la respuesta recibe primero las cabeceras y luego se registra su estado final. Los fallos al preparar la solicitud o fuera del manejador usan el mismo generador de errores, las mismas cabeceras y el mismo registro.
 
 El router resuelve rutas exactas por método y devuelve 404 para rutas desconocidas o 405 con `Allow` cuando la ruta existe. `GET /` sirve la vista de contactos desde `src/View/contacts.html`, sin abrir una conexión a MySQL. Apache entrega los estilos, scripts y demás recursos desde `public/assets/`. La sonda de `GET /health` abre la conexión al atender la solicitud y ejecuta `SELECT 1`. `ContactController` atiende `GET` y `POST /api/contacts`, verifica la entrada HTTP antes de invocar al servicio y serializa los contactos con fechas RFC 3339 en UTC. Usa `ErrorResponder` para los rechazos esperados.
+
+La composición registra el recurso individual solo cuando `ContactManagement` habilita la función. El router busca primero la ruta exacta, luego un prefijo registrado con un único segmento final variable. Envía el segmento como atributo PSR-7 al controlador y registra la plantilla de la ruta. La vista recibe el mismo valor como atributo de datos y monta las acciones solo cuando la gestión está habilitada. `ContactWriteRequest` comparte la lectura acotada de JSON y el control de origen entre el alta y la gestión individual.
+
+En el navegador, `contact-menu.js` maneja el menú de fila y `contact-actions.js` el diálogo y su estado. `contact-fields.js` comparte la presentación de errores del registro y la edición. El módulo de API envía la etiqueta recibida del detalle, y el directorio reutiliza su mecanismo de cancelación y renovación de páginas después de una escritura.
 
 Modelo de datos
 ---------------
@@ -70,6 +74,10 @@ El índice `idx_contacts_created_at_id` cubre el orden `created_at DESC, id DESC
 Cuando se informa `search`, el conteo y la consulta paginada comparten el predicado y los parámetros. `PdoContactRepository` enlaza el patrón con marcadores distintos para nombre, email y celular. Usa `ESCAPE '!'` y escapa `!`, `%` y `_` en el término antes de agregar los comodines exteriores. Solo el predicado de `name` usa `COLLATE utf8mb4_0900_ai_ci`. La definición de columnas, las collations de email y celular y las restricciones de unicidad se mantienen.
 
 El modelo `Contact` es `readonly` y el repositorio usa `DateTimeImmutable` en UTC para hidratar la fecha de creación.
+
+`ContactRepresentation` codifica el JSON individual y genera su huella SHA-256. El `ETag` del `GET` es esa huella entre comillas dobles. En cada escritura el repositorio lee por clave primaria con `SELECT ... FOR UPDATE`, comprueba la huella de la fila bloqueada y aplica y confirma el cambio dentro de la misma transacción. El `PUT` conserva el ID y la fecha original. El índice único de MySQL resuelve los conflictos entre registros diferentes.
+
+La huella representa contenido, no historial. Si un contacto cambia y vuelve exactamente a la representación que leyó el cliente, recupera la misma etiqueta. Cambiar la serialización también puede invalidar etiquetas aunque la fila conserve los mismos datos. Una columna de versión monotónica permitiría distinguir revisiones con contenido idéntico y requeriría migrar el esquema.
 
 ## Estándares y calidad
 

@@ -32,6 +32,13 @@ El buscador queda entre el título del directorio y las columnas. En escritorio 
 
 La confirmación aparece junto al formulario y se puede cerrar con un botón accesible. Dura cinco segundos de tiempo activo y se pausa mientras tenga el foco o el puntero encima. Una nueva confirmación interrumpe la salida en curso y reinicia el plazo. Cerrar desde el teclado devuelve el foco a **Registrar contacto**. Tanto el cierre manual como el automático desvanecen y desplazan levemente el mensaje hacia arriba mientras su espacio se contrae en 280 ms. Con movimiento reducido, el cierre es inmediato. Los errores y los avisos de recuperación se mantienen mientras sean relevantes, incluso después de que desaparezca la confirmación del alta.
 
+Gestión desde el directorio
+---------------------------
+
+En entornos habilitados, un botón de tres puntos al final de cada fila abre las acciones. El menú se alinea a la derecha y puede abrir por encima del botón si queda cerca del borde inferior. Admite flechas, Escape y cierre al pulsar fuera. Los diálogos reutilizan la tipografía, los campos y los colores del directorio. En edición se enfoca el primer campo tras la carga. En eliminación se enfoca primero **Cancelar** y el botón de confirmación usa el color destructivo.
+
+Un conflicto conserva el borrador hasta que el visitante revisa la versión actual y elige qué datos usar. Los errores y las opciones de recuperación permanecen visibles. El foco vuelve al botón de la fila o pasa a una fila próxima o al encabezado si esa fila desaparece. La edición y eliminación usan la misma confirmación que el alta, con cinco segundos de tiempo activo, cierre manual y salida de 280 ms. Los menús y diálogos respetan la preferencia de movimiento reducido.
+
 ## Evaluación antes de entrega
 
 Probar 320/390/768/1440 px, zoom 200%, navegación Tab/Shift+Tab/Enter, foco visible, labels asociados, aria-invalid y aria-describedby, contraste 4.5:1 texto normal y 3:1 texto grande, estados no dependientes de color, reduced-motion. Probar error múltiple, duplicado, cero registros, más de ocho, búsqueda sin resultado y red lenta. Ejecutar axe si disponible y revisar manualmente. Registrar hallazgo, severidad, solución y evidencia real; una evaluación propia no equivale a test con usuarios.

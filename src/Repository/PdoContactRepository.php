@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace App\Repository;
 
+use App\Exception\ContactNotFoundException;
+use App\Exception\ContactVersionMismatchException;
 use App\Exception\DuplicateEmailException;
 use App\Exception\DuplicatePhoneException;
 use App\Model\Contact;
+use App\Model\ContactRepresentation;
 use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
@@ -54,17 +57,10 @@ final class PdoContactRepository implements ContactRepository
                 throw new RuntimeException('Could not retrieve the saved contact.');
             }
 
-            $select = $pdo->prepare('SELECT id, name, email, phone, created_at FROM contacts WHERE id = :id');
-            $select->bindValue(':id', $id, PDO::PARAM_INT);
-            $select->execute();
-            $row = $select->fetch(PDO::FETCH_ASSOC);
-            $select->closeCursor();
-
-            if ($row === false) {
+            $contact = self::readContact($pdo, $id);
+            if ($contact === null) {
                 throw new RuntimeException('Could not retrieve the saved contact.');
             }
-
-            $contact = self::hydrate($row);
             $pdo->commit();
 
             return $contact;
@@ -77,6 +73,98 @@ final class PdoContactRepository implements ContactRepository
 
             throw $exception;
         }
+    }
+
+    public function find(int $id): ?Contact
+    {
+        try {
+            return self::readContact($this->connection(), $id);
+        } catch (PDOException) {
+            throw new RuntimeException('Could not read the contact.');
+        }
+    }
+
+    public function update(
+        int $id,
+        #[SensitiveParameter] string $name,
+        #[SensitiveParameter] string $email,
+        #[SensitiveParameter] ?string $phone,
+        #[SensitiveParameter] string $fingerprint,
+    ): Contact {
+        $pdo = $this->connection();
+        self::beginTransaction($pdo);
+
+        try {
+            $contact = self::lockMatchingContact($pdo, $id, $fingerprint);
+            if ($contact->name !== $name || $contact->email !== $email || $contact->phone !== $phone) {
+                $update = $pdo->prepare(
+                    'UPDATE contacts SET name = :name, email = :email, phone = :phone WHERE id = :id'
+                );
+                $update->bindValue(':name', $name, PDO::PARAM_STR);
+                $update->bindValue(':email', $email, PDO::PARAM_STR);
+                $update->bindValue(':phone', $phone, $phone === null ? PDO::PARAM_NULL : PDO::PARAM_STR);
+                $update->bindValue(':id', $id, PDO::PARAM_INT);
+                $update->execute();
+
+                $contact = self::readContact($pdo, $id)
+                    ?? throw new RuntimeException('Could not read the saved contact.');
+            }
+            $pdo->commit();
+
+            return $contact;
+        } catch (Throwable $exception) {
+            self::rollBack($pdo);
+
+            if ($exception instanceof PDOException) {
+                throw self::duplicateException($exception) ?? new RuntimeException('Could not update the contact.');
+            }
+
+            throw $exception;
+        }
+    }
+
+    public function delete(int $id, #[SensitiveParameter] string $fingerprint): void
+    {
+        $pdo = $this->connection();
+        self::beginTransaction($pdo);
+
+        try {
+            self::lockMatchingContact($pdo, $id, $fingerprint);
+            $delete = $pdo->prepare('DELETE FROM contacts WHERE id = :id');
+            $delete->bindValue(':id', $id, PDO::PARAM_INT);
+            $delete->execute();
+            $pdo->commit();
+        } catch (Throwable $exception) {
+            self::rollBack($pdo);
+
+            if ($exception instanceof PDOException) {
+                throw new RuntimeException('Could not delete the contact.');
+            }
+
+            throw $exception;
+        }
+    }
+
+    private static function lockMatchingContact(PDO $pdo, int $id, #[SensitiveParameter] string $fingerprint): Contact
+    {
+        $contact = self::readContact($pdo, $id, lock: true) ?? throw new ContactNotFoundException();
+        if (!hash_equals(ContactRepresentation::fingerprint(ContactRepresentation::encode($contact)), $fingerprint)) {
+            throw new ContactVersionMismatchException();
+        }
+
+        return $contact;
+    }
+
+    private static function readContact(PDO $pdo, int $id, bool $lock = false): ?Contact
+    {
+        $sql = 'SELECT id, name, email, phone, created_at FROM contacts WHERE id = :id';
+        $select = $pdo->prepare($lock ? $sql . ' FOR UPDATE' : $sql);
+        $select->bindValue(':id', $id, PDO::PARAM_INT);
+        $select->execute();
+        $row = $select->fetch(PDO::FETCH_ASSOC);
+        $select->closeCursor();
+
+        return $row === false ? null : self::hydrate($row);
     }
 
     public function paginate(int $page, #[SensitiveParameter] ?string $search = null): array

@@ -14,9 +14,35 @@ export function listContacts(page, search = '') {
 
 /** @param {{name: string, email: string, phone: ?string}} contact */
 export function createContact(contact) {
+    return writeContact(endpoint, 'POST', contact);
+}
+
+export function readContact(id) {
+    return $.ajax({ url: `${endpoint}/${id}`, method: 'GET', dataType: 'json', jsonp: false, timeout: 15000 });
+}
+
+export function updateContact(id, tag, contact) {
+    return writeContact(`${endpoint}/${id}`, 'PUT', contact, { 'If-Match': tag });
+}
+
+export function deleteContact(id, tag) {
     return $.ajax({
-        url: endpoint,
-        method: 'POST',
+        url: `${endpoint}/${id}`, method: 'DELETE', headers: { 'If-Match': tag },
+        dataType: 'json', jsonp: false, timeout: 30000,
+    });
+}
+
+export function readContactVersion(contact, id, xhr) {
+    const tag = xhr.getResponseHeader('ETag');
+    return xhr.status === 200 && isContact(contact) && contact.id === id && /^"[0-9a-f]{64}"(?![\s\S])/.test(tag)
+        ? { contact, tag } : null;
+}
+
+function writeContact(url, method, contact, headers) {
+    return $.ajax({
+        url,
+        method,
+        headers,
         data: JSON.stringify(contact),
         processData: false,
         contentType: 'application/json; charset=UTF-8',

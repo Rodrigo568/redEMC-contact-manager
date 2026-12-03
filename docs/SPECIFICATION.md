@@ -11,6 +11,7 @@
 | Requerimiento funcional 05 | Comunicar errores   | Identificar los campos y motivos de error; conservar los datos ingresados ante validaciones o duplicados.                                                           |
 | Requerimiento funcional 06 | Consultar contactos | Mostrar datos persistidos, con el nuevo registro primero sin recarga de página y hasta ocho registros visibles por página; paginación AJAX.                         |
 | Requerimiento funcional 07 | Buscar contactos    | Filtrar todo el directorio por coincidencia parcial en nombre, email o celular. Mostrar hasta ocho coincidencias por página y el total filtrado.                   |
+| Requerimiento funcional 08 | Gestionar contactos | Consultar, editar y eliminar un contacto individual por API en entornos locales o de pruebas. Una escritura exige la versión que leyó el cliente. |
 
 ## Requerimientos no funcionales
 
@@ -37,6 +38,15 @@ Búsqueda de contactos
 La consulta compara el término completo como una secuencia parcial en cada campo, sin distinguir mayúsculas. En el nombre ignora acentos y permite que `Pena` encuentre `Peña`. `%`, `_`, `!` y la barra inversa se interpretan literalmente. Cada contacto cuenta una sola vez aunque coincida en varios campos. Se conservan el orden y el tamaño de página del listado, y los metadatos describen el conjunto filtrado. Sin coincidencias, el total y el número de páginas son cero.
 
 La interfaz aplica la misma normalización y consulta mediante AJAX 300 ms después de la última edición del término. Los cambios de filtro reinician la paginación, cancelan las consultas anteriores y descartan sus respuestas. Limpiar el campo restaura de inmediato el listado general. El filtro fallido se conserva para el reintento.
+
+Gestión individual de contactos
+--------------------------------
+
+Las rutas individuales requieren `APP_CONTACT_MANAGEMENT_ENABLED=true` y un `APP_ENV` igual a `development` o `test`. Si la gestión está deshabilitada, devuelven `404`. El listado, el alta y la búsqueda mantienen sus contratos.
+
+`GET /api/contacts/{id}` devuelve el contacto actual y su `ETag`. `PUT` reemplaza nombre, email y celular con las mismas reglas del alta. Omitir el celular, enviar `null` o enviar la cadena vacía lo deja en `NULL`. Los campos adicionales se ignoran y se conservan el ID y la fecha de alta. Si los valores normalizados son iguales a los vigentes, devuelve el contacto sin ejecutar un `UPDATE`. `DELETE` elimina definitivamente el contacto y responde `204` sin cuerpo. Un contacto inexistente devuelve `404`.
+
+El ID debe ser decimal ASCII entre `1` y `4294967295`, sin signo, ceros iniciales ni codificación porcentual. Un ID inválido en una ruta individual reconocida devuelve `400` con `errors.id`. Las escrituras requieren en `If-Match` una única etiqueta fuerte emitida por el `GET` individual. El servidor devuelve `428` si falta la cabecera y `412` si la etiqueta es válida pero dejó de coincidir. Una precondición inválida se rechaza con `400`.
 
 ## Mejoras propuestas
 

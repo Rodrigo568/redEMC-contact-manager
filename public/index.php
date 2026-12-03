@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Config\ContactManagement;
 use App\Database\Connection;
 use App\Http\HttpApplicationFactory;
 use App\Repository\PdoContactRepository;
@@ -32,6 +33,7 @@ $application = HttpApplicationFactory::create(
     $databaseReady,
     new PdoContactRepository(Connection::fromEnvironment(...)),
     $allowedOrigins,
+    contactManagementEnabled: ContactManagement::isEnabled(getenv('APP_ENV'), getenv('APP_CONTACT_MANAGEMENT_ENABLED')),
 );
 $response = $application->handle(
     static fn (): ServerRequestInterface => ServerRequestFactory::fromGlobals(requestFilter: new DoNotFilter()),

@@ -19,10 +19,13 @@ final readonly class JsonResponder
     /** @param array<string, mixed> $payload */
     public function respond(int $status, array $payload): ResponseInterface
     {
-        $body = $this->streams->createStream(json_encode($payload, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
+        return $this->respondEncoded($status, json_encode($payload, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
+    }
 
+    public function respondEncoded(int $status, string $json): ResponseInterface
+    {
         return $this->responses->createResponse($status)
             ->withHeader('Content-Type', 'application/json; charset=utf-8')
-            ->withBody($body);
+            ->withBody($this->streams->createStream($json));
     }
 }

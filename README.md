@@ -108,6 +108,62 @@ SHOW FULL COLUMNS FROM contacts;
 
 En el servicio de aplicación, configura `DB_HOST` con el DNS privado del servicio MySQL, junto con `DB_PORT`, `DB_DATABASE`, `DB_USERNAME` y `DB_PASSWORD`. La cuenta de ejecución requiere `SELECT` e `INSERT` sobre `contacts`. Comprueba el acceso con esa cuenta mediante `SELECT 1 FROM contacts LIMIT 0;`. La sonda `/health` comprueba la conexión mediante `SELECT 1`. Define también `APP_ALLOWED_ORIGINS` con los orígenes HTTPS de ese entorno. [Red privada de Railway](https://docs.railway.com/networking/private-networking/how-it-works)
 
+Gestión individual de contactos
+-------------------------------
+
+Las rutas individuales se habilitan solo con `APP_CONTACT_MANAGEMENT_ENABLED=true` y `APP_ENV=development` o `test`. En Railway, mantené `APP_ENV=production` y el interruptor deshabilitado. La cuenta pública conserva `SELECT` e `INSERT`. Una cuenta de ejecución en un entorno aislado con gestión habilitada agrega `UPDATE (name, email, phone)` y `DELETE` sobre `contacts`. Podés verificar los permisos efectivos con `SHOW GRANTS` desde la cuenta de ejecución.
+
+Para probar los menús y diálogos con el Compose habitual, ejecutá el siguiente comando sobre la base de desarrollo y abrí `http://localhost:8080`. Registrá un contacto ficticio y usá el menú de su fila para editarlo o eliminarlo.
+
+```sh
+APP_ENV=development APP_CONTACT_MANAGEMENT_ENABLED=true PORT=8080 \
+    APP_ALLOWED_ORIGINS=http://localhost:8080,http://127.0.0.1:8080 \
+    docker compose up -d --build --wait
+```
+
+El siguiente bloque usa datos ficticios, MySQL en memoria y un proyecto Compose aislado. Requiere Docker Compose, curl y Python 3. El entorno se retira al terminar.
+
+```sh
+(
+    set -eu
+    export APP_CONTACT_MANAGEMENT_ENABLED=true CONTACT_E2E_PORT=18089
+    stack() {
+        docker compose --env-file /dev/null -p "contacts-item-check-$$" \
+            -f compose.test.yaml --profile e2e "$@"
+    }
+    trap 'stack down' EXIT
+    stack up -d --build --wait ui-app
+    api="http://127.0.0.1:$CONTACT_E2E_PORT/api/contacts"
+    json='Content-Type: application/json'
+
+    id=$(curl -fsS -H "$json" \
+        -d '{"name":"José Peña","email":"jose@example.invalid","phone":"091234567"}' "$api" | \
+        python3 -c 'import json, sys; print(json.load(sys.stdin)["id"])')
+    curl -fsS -w '\n' -H "$json" \
+        -d '{"name":"Ana Pérez","email":"ana@example.invalid","phone":"099876543"}' "$api"
+    item="$api/$id"
+
+    tag() {
+        curl -fsS -D - -o /dev/null "$item" | awk 'tolower($1) == "etag:" { sub(/\r$/, "", $2); print $2 }'
+    }
+    show() { curl -si -w '\n' "$@"; }
+    show "$item"                                                      # 200 con ETag
+    initial=$(tag)
+    show -X DELETE "$item"                                            # 428 sin If-Match
+    show -X DELETE -H 'If-Match: *' "$item"                            # 400 formato inválido
+    show -X PUT -H "$json" -H "If-Match: $initial" \
+        -d '{"name":"José Peña","email":"ana@example.invalid"}' "$item"  # 409 email
+    show -X PUT -H "$json" -H "If-Match: $initial" \
+        -d '{"name":"José Peña","email":"jose@example.invalid","phone":"099876543"}' "$item" # 409 celular
+    show -X PUT -H "$json" -H "If-Match: $initial" \
+        -d '{"name":"José Peña Vidal","email":"jose@example.invalid"}' "$item" # 200
+    show -X DELETE -H "If-Match: $initial" "$item"                      # 412 etiqueta obsoleta
+    latest=$(tag)
+    show -X DELETE -H "If-Match: $latest" "$item"                       # 204 sin cuerpo
+    show "$item"                                                      # 404
+)
+```
+
 Comprobación manual de la API de contactos
 -----------------------------------------
 

@@ -2,20 +2,27 @@ import { validateContact } from './contact-validation.js';
 import { createContact, getContactId, getRequestId, listContacts, readDirectoryPage } from './contact-api.js';
 import { validateSearch } from './contact-search.js';
 import { setupConfirmation } from './confirmation.js';
+import { setupContactFields } from './contact-fields.js';
+import { setupContactActions } from './contact-actions.js';
 
 const form = document.getElementById('contact-form');
-const fields = Object.fromEntries([...form.querySelectorAll('input')].map((field) => [field.name, field]));
-const rejectedValues = new Map();
 const registerButton = form.querySelector('[data-register]');
 const registerLabel = form.querySelector('[data-register-label]');
 const registerSpinner = form.querySelector('[data-register-spinner]');
 const registerStatus = form.querySelector('[data-register-status]');
+let confirmationContactId = null;
 const confirmRegistration = setupConfirmation(
-    form.querySelector('[data-form-success]'), form.querySelector('[data-confirmation-status]'), registerButton,
+    form.querySelector('[data-form-success]'), form.querySelector('[data-confirmation-status]'), () => {
+        if (confirmationContactId !== null) restoreContactFocus(confirmationContactId);
+        else registerButton.focus({ preventScroll: true });
+    },
 );
 const formFailure = form.querySelector('[data-form-failure]');
 const formAlert = form.querySelector('[data-form-alert]');
 const reviewButton = form.querySelector('[data-review-directory]');
+const { fields, readForm, showFieldErrors, clearRejectedValues } = setupContactFields(
+    form, formAlert, 'No se pudo registrar el contacto.',
+);
 
 const heading = document.getElementById('directory-title');
 const count = document.querySelector('[data-directory-count]');
@@ -57,76 +64,31 @@ let pendingQuery = null;
 let displayedQuery = null;
 /** @type {?DirectoryQuery} */
 let failedQuery = null;
-let refreshAfterSave = false;
+let directoryChange = null;
 let newContactId = null;
+const management = document.documentElement.dataset.contactManagementEnabled === 'true'
+    ? setupContactActions(list, {
+        canOpen: () => displayedQuery && displayedQuery.search === currentSearch && !composing,
+        restoreFocus: restoreContactFocus,
+        refresh: refreshAfterManagement,
+    }) : null;
 
-function readForm() {
-    return Object.fromEntries(Object.entries(fields).map(([name, input]) => [name, input.value]));
+function restoreContactFocus(id, nearby = 0) {
+    const same = list.querySelector(`[data-contact-id="${id}"] [data-contact-menu]`);
+    const actions = list.querySelectorAll('[data-contact-menu]');
+    (same ?? actions[Math.min(nearby, actions.length - 1)] ?? heading).focus({ preventScroll: !!same });
 }
 
-function setFieldError(name, message) {
-    const field = fields[name];
-    const error = document.getElementById(`${name}-error`);
-    error.textContent = message ?? '';
-    error.hidden = !message;
-
-    const descriptions = name === 'phone' ? ['phone-hint'] : [];
-    if (message) {
-        field.setAttribute('aria-invalid', 'true');
-        descriptions.push(error.id);
-    } else {
-        field.removeAttribute('aria-invalid');
+function refreshAfterManagement(change) {
+    const search = currentSearch ?? displayedQuery?.search ?? '';
+    const page = pendingQuery?.search === search ? pendingQuery.page
+        : displayedQuery?.search === search ? displayedQuery.page : 1;
+    if (change.message) {
+        confirmationContactId = change.id;
+        confirmRegistration(change.message);
+        directoryChange = { ...change, search };
     }
-
-    if (descriptions.length) {
-        field.setAttribute('aria-describedby', descriptions.join(' '));
-    } else {
-        field.removeAttribute('aria-describedby');
-    }
-}
-
-function showFieldErrors(errors, submittedValues, focusAtSubmit) {
-    let firstInvalid;
-    for (const name of Object.keys(fields)) {
-        const message = Object.hasOwn(errors, name) && typeof errors[name] === 'string' && errors[name].trim();
-        setFieldError(name, message || null);
-        if (message) {
-            if (submittedValues) rejectedValues.set(name, submittedValues[name]);
-            firstInvalid ??= { field: fields[name], message };
-        }
-    }
-    if (!firstInvalid) return false;
-
-    const active = document.activeElement;
-    if (!submittedValues || form.contains(active) || active === focusAtSubmit) {
-        firstInvalid.field.focus();
-    } else {
-        formAlert.textContent = `No se pudo registrar el contacto. ${firstInvalid.message}`;
-    }
-    return true;
-}
-
-function recheckField(field, updateMessage) {
-    if (!field.hasAttribute('aria-invalid')) return;
-
-    const { errors, values } = validateContact(readForm());
-    if (rejectedValues.has(field.name) && rejectedValues.get(field.name) === values[field.name] && !errors[field.name]) {
-        return;
-    }
-
-    if (updateMessage || !errors[field.name]) {
-        rejectedValues.delete(field.name);
-        setFieldError(field.name, errors[field.name]);
-    }
-}
-
-function rejectMultiline(event) {
-    const transfer = event.clipboardData ?? event.dataTransfer;
-    if (transfer && /[\r\n]/.test(transfer.getData('text/plain'))) {
-        event.preventDefault();
-        rejectedValues.delete(event.currentTarget.name);
-        setFieldError(event.currentTarget.name, 'Ingresá el dato en una sola línea.');
-    }
+    loadPage({ page, search });
 }
 
 function showReference(node, id) {
@@ -157,9 +119,10 @@ function confirmSave(contact) {
     clearSearchInput();
     currentSearch = '';
     interruptedQuery = null;
+    confirmationContactId = null;
     confirmRegistration(hadSearch ? 'Contacto registrado. Se limpió la búsqueda.' : 'Contacto registrado.');
     newContactId = getContactId(contact);
-    refreshAfterSave = true;
+    directoryChange = { message: 'Contacto registrado.' };
     loadPage({ page: 1, search: '' });
 }
 
@@ -189,7 +152,7 @@ function submitContact(event) {
     if (saving) return;
 
     const { values, errors } = validateContact(readForm());
-    rejectedValues.clear();
+    clearRejectedValues();
     if (showFieldErrors(errors)) return;
 
     formFailure.hidden = true;
@@ -224,7 +187,21 @@ function makeContactRow(contact, highlightId) {
     date.dateTime = contact.created_at;
     date.textContent = formatDate.format(new Date(contact.created_at));
     row.classList.toggle('contact-arrival', contact.id === highlightId);
+    management?.add(row, contact);
     return row;
+}
+
+function filteredEditNotice(query, data, totalPages) {
+    const change = directoryChange;
+    if (change?.mode !== 'edit' || !query.search || query.search !== change.search
+        || data.some(({ id }) => id === change.id)) return '';
+
+    const contact = change.contact;
+    const compare = (other) => Date.parse(contact.created_at) - Date.parse(other.created_at) || contact.id - other.id;
+    const withinPage = data.length === 0 || ((query.page === 1 || compare(data[0]) < 0)
+        && (query.page === totalPages || compare(data.at(-1)) > 0));
+    return withinPage ? 'Contacto actualizado. Ya no coincide con el filtro.'
+        : 'Contacto actualizado. Ya no aparece en esta página con el filtro actual.';
 }
 
 function firstPageInWindow(page, totalPages, limit) {
@@ -273,6 +250,8 @@ function renderDirectory({ data, pagination }, query, navigationFocus) {
     const { page, pageSize, total, totalPages } = pagination;
     const hadRetryFocus = document.activeElement === retryButton;
     const revealNewPage = stackedRows.matches && document.activeElement === navigationFocus;
+    const activeRow = document.activeElement?.closest('[data-contact-id]');
+    const nearby = activeRow ? [...list.children].indexOf(activeRow) : 0;
     const start = (page - 1) * pageSize + 1;
     const end = start + data.length - 1;
 
@@ -286,18 +265,24 @@ function renderDirectory({ data, pagination }, query, navigationFocus) {
     empty.hidden = data.length > 0 || filtered;
     searchEmpty.hidden = data.length > 0 || !filtered;
     list.hidden = data.length === 0;
+    management?.close();
     list.replaceChildren(...data.map((contact) => makeContactRow(contact, newContactId)));
     renderPagination(page, totalPages);
     footer.hidden = data.length === 0;
     if (hadRetryFocus && filtered) searchInput.focus();
     else if (hadRetryFocus || revealNewPage) heading.focus();
+    else if (activeRow) restoreContactFocus(Number(activeRow.dataset.contactId), nearby);
 
-    refreshAfterSave = false;
+    const filterNotice = filteredEditNotice(query, data, totalPages);
+    if (filterNotice) confirmRegistration(filterNotice);
+    directoryChange = null;
     if (page === 1) newContactId = null;
     directoryStatus.classList.add('visually-hidden');
-    directoryStatus.textContent = data.length
+    const pageMessage = data.length
         ? `Página ${page} de ${totalPages}. ${filtered ? 'Resultados' : 'Contactos'} ${range.textContent}.`
         : (filtered ? 'No encontramos contactos.' : 'Todavía no hay contactos.');
+    if (filterNotice) directoryStatus.classList.remove('visually-hidden');
+    directoryStatus.textContent = filterNotice ? `${filterNotice} ${pageMessage}` : pageMessage;
 }
 
 function clearDirectoryFailure() {
@@ -311,8 +296,9 @@ function showDirectoryFailure(query, xhr, navigationFocus, retryQuery = query) {
     directoryFailure.hidden = false;
     const sameSearch = displayedQuery?.search === query.search;
     let message = 'No pudimos cargar los contactos. Volvé a intentarlo.';
-    if (refreshAfterSave) {
-        message = 'El contacto se guardó. No pudimos actualizar el directorio.';
+    if (directoryChange) {
+        const confirmed = directoryChange.mode ? directoryChange.message : 'El contacto se guardó.';
+        message = `${confirmed} No pudimos actualizar el directorio.`;
     } else if (!list.hidden && sameSearch && query.page !== displayedQuery.page) {
         message = `No pudimos cargar la página ${query.page}. Seguís viendo la página ${displayedQuery.page}.`;
     } else if (query.search) {
@@ -389,8 +375,8 @@ function loadPage(query, { navigationFocus = null, corrected = false } = {}) {
                 showDirectoryFailure(query, xhr, navigationFocus);
                 return;
             }
-            const last = result.pagination.totalPages;
-            if (last > 0 && page > last) {
+            const last = Math.max(1, result.pagination.totalPages);
+            if (page > last) {
                 if (corrected) showDirectoryFailure(query, xhr, navigationFocus, { page: 1, search });
                 else loadPage({ page: last, search }, { navigationFocus, corrected: true });
                 return;
@@ -440,7 +426,8 @@ function updateSearch({ interrupted = null } = {}) {
     const query = term === currentSearch ? interrupted : { page: 1, search: term };
     currentSearch = term;
     cancelDirectoryRequest();
-    if (!refreshAfterSave) clearDirectoryFailure();
+    if (!directoryChange) clearDirectoryFailure();
+    management?.close();
 
     if (term === null) {
         hidePreviousSummary();
@@ -460,14 +447,6 @@ function updateSearch({ interrupted = null } = {}) {
     }
 }
 
-for (const field of Object.values(fields)) {
-    field.addEventListener('input', (event) => {
-        if (!event.isComposing) recheckField(field, false);
-    });
-    field.addEventListener('blur', () => recheckField(field, true));
-    field.addEventListener('paste', rejectMultiline);
-    field.addEventListener('drop', rejectMultiline);
-}
 form.addEventListener('submit', submitContact);
 form.querySelector('fieldset').disabled = false;
 reviewButton.addEventListener('click', () => {

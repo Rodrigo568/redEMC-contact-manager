@@ -54,7 +54,7 @@ export function setupConfirmation(container, announcement, returnFocus) {
     function dismiss() {
         timer.cancel();
         cancelAnimationFrame(announcementFrame);
-        if (container.contains(document.activeElement)) returnFocus.focus({ preventScroll: true });
+        if (container.contains(document.activeElement)) returnFocus();
         container.inert = true;
         container.dataset.open = 'false';
         announcement.textContent = '';

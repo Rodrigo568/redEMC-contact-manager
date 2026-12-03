@@ -25,6 +25,15 @@ Búsqueda de contactos
 
 En la revisión local con MySQL 8.4.13 y 10.000 contactos ficticios, el conteo y el listado filtrado recorrieron la tabla completa. En una consulta amplia con `OFFSET 8000`, el ordenamiento entregó 8.008 filas a `LIMIT/OFFSET`, que devolvió ocho. La aplicación omite el `SELECT` paginado cuando el conteo es cero o la página queda fuera de rango.
 
+Gestión individual
+-------------------
+
+- Unidad y HTTP: habilitación explícita, prioridad de rutas exactas, ID estricto, validación compartida y rechazo temprano cuando faltan precondiciones o está deshabilitada la gestión.
+- Integración MySQL: edición sin cambios, conservación de ID y fecha, duplicados de terceros, borrado definitivo, reversión ante fallos y dos escrituras que compiten por la misma fila.
+- API: etiqueta de los bytes JSON entregados, `If-Match` ausente, inválido u obsoleto, acceso bloqueado en producción, permisos de la cuenta de ejecución, cabeceras, cuerpo vacío en `204` y privacidad de logs.
+- Navegador: revisar menú, Escape, foco, cancelación, duplicados, `412`, resultado incierto, última página y edición que deja de coincidir. Comprobar ambos temas a 320, 390, 768 y 1440 px, y ausencia de acciones con la gestión deshabilitada.
+- Regresión: mantener alta, listado, búsqueda y paginación con la matriz existente de Playwright.
+
 Quality gates
 -------------
 PHP syntax, PHPCS PSR-12, PHPStan nivel acordado, PHPUnit, Playwright para flujos críticos y build Docker. El workflow de CI incluye las suites unitaria y HTTP sin MySQL, la integración de persistencia, la suite de la API y los smoke tests de disponibilidad y recuperación. El frontend agrega la paridad en 70 casos con los validadores de JavaScript y PHP y una matriz E2E que ejecuta dos tamaños por navegador contra Apache y MySQL aislados. Los análisis con axe cubren estados representativos y complementan la evaluación manual. Los artefactos de fallos usan exclusivamente los datos ficticios de las pruebas.
