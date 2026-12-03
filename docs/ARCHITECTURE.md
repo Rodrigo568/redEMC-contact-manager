@@ -50,7 +50,7 @@ Base HTTP
 
 El router resuelve rutas exactas por método y devuelve 404 para rutas desconocidas o 405 con `Allow` cuando la ruta existe. `GET /` sirve la vista de contactos desde `src/View/contacts.html`, sin abrir una conexión a MySQL. Apache entrega los estilos, scripts y demás recursos desde `public/assets/`. La sonda de `GET /health` abre la conexión al atender la solicitud y ejecuta `SELECT 1`. `ContactController` atiende `GET` y `POST /api/contacts`, verifica la entrada HTTP antes de invocar al servicio y serializa los contactos con fechas RFC 3339 en UTC. Usa `ErrorResponder` para los rechazos esperados.
 
-La composición registra el recurso individual solo cuando `ContactManagement` habilita la función. El router busca primero la ruta exacta, luego un prefijo registrado con un único segmento final variable. Envía el segmento como atributo PSR-7 al controlador y registra la plantilla de la ruta. La vista recibe el mismo valor como atributo de datos y monta las acciones solo cuando la gestión está habilitada. `ContactWriteRequest` comparte la lectura acotada de JSON y el control de origen entre el alta y la gestión individual.
+La composición registra siempre el recurso individual. El router busca primero la ruta exacta, luego un prefijo registrado con un único segmento final variable. Envía el segmento como atributo PSR-7 al controlador y registra la plantilla de la ruta. `ContactWriteRequest` comparte la lectura acotada de JSON y el control de origen entre el alta y la gestión individual.
 
 En el navegador, `contact-menu.js` maneja el menú de fila y `contact-actions.js` el diálogo y su estado. `contact-fields.js` comparte la presentación de errores del registro y la edición. El módulo de API envía la etiqueta recibida del detalle, y el directorio reutiliza su mecanismo de cancelación y renovación de páginas después de una escritura.
 
@@ -79,6 +79,8 @@ El modelo `Contact` es `readonly` y el repositorio usa `DateTimeImmutable` en UT
 
 La huella representa contenido, no historial. Si un contacto cambia y vuelve exactamente a la representación que leyó el cliente, recupera la misma etiqueta. Cambiar la serialización también puede invalidar etiquetas aunque la fila conserve los mismos datos. Una columna de versión monotónica permitiría distinguir revisiones con contenido idéntico y requeriría migrar el esquema.
 
+Compose crea la cuenta de ejecución al inicializar el volumen, después de aplicar el esquema con la cuenta administrativa. La cuenta de ejecución tiene `SELECT` y `DELETE` sobre `contacts`, e `INSERT` y `UPDATE` sobre `name`, `email` y `phone`. Los perfiles de API y navegador usan la misma inicialización de permisos. Las credenciales administrativas quedan fuera del servicio PHP.
+
 ## Estándares y calidad
 
 - PSR-1 y PSR-12 para estilo; PSR-4 para autoloading; PSR-3 para logging mediante Monolog.
@@ -93,6 +95,6 @@ MVC con Service y Repository en lugar de un framework completo: facilita probar 
 
 La búsqueda parcial con comodín inicial no permite un recorrido por rango en los índices de los campos de búsqueda. El optimizador puede elegir el índice de orden para recuperar una página, según el volumen y la selectividad. El conteo exacto y el uso de `OFFSET` tienen un costo que aumenta con el volumen y la profundidad de la página. Se conservan los índices actuales y se revisa el plan con datos ficticios antes de considerar optimizaciones.
 
-No exigir autenticación para evaluar la demo (suponemos que el usuario está authenticated y con la autorizacion pertinente...); prever extensión mediante middleware. Esto no convierte la demo pública en un sistema protegido para datos reales.
+La demo pública permite realizar todas las operaciones de contactos sin autenticación ni autorización. Se reserva a datos ficticios. Para trabajar con datos reales hace falta incorporar autenticación y aplicar autorización por contacto y operación antes de acceder al repositorio.
 
 Docker Compose para desarrollo y pruebas; Dockerfile para Railway. CI con GitHub Actions y despliegue desde main tras verificaciones. No se necesitan varios repositorios ni servicios de frontend independientes.

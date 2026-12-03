@@ -1,20 +1,20 @@
 Contact Manager
 ===============
 
-Prueba técnica de desarrollo web. Aplicación para registrar y consultar contactos, utilizando PHP, MySQL, HTML, CSS, Bootstrap y jQuery.
+Demo pública de una prueba técnica de desarrollo web con PHP, MySQL, HTML, CSS, Bootstrap y jQuery. Usá exclusivamente datos ficticios. Cualquier visitante puede consultar, buscar, registrar, editar y eliminar contactos sin autenticación ni autorización.
 
-La interfaz registra y consulta contactos mediante jQuery y AJAX. El directorio muestra hasta ocho contactos por página, del más reciente al más antiguo.
+La interfaz usa jQuery y AJAX. El directorio muestra hasta ocho contactos por página, del más reciente al más antiguo.
 
 Interfaz de contactos en local
 ------------------------------
 
-Desde la raíz del repositorio, iniciá Apache y MySQL con Docker Compose. El esquema se aplica de forma automática cuando se inicializa un volumen nuevo.
+Desde la raíz del repositorio, iniciá Apache y MySQL con Docker Compose. En un volumen nuevo se crean el esquema y la cuenta de ejecución con permisos mínimos.
 
 ```sh
 docker compose up -d --build --wait
 ```
 
-En la interfaz local, registrá un contacto con datos ficticios y recargá para comprobar la persistencia. El menú **Tema** recuerda la elección en el navegador. Si configuraste `PORT` o `APP_ALLOWED_ORIGINS`, abrí la aplicación desde un origen permitido. [Interfaz local en el puerto 8080](http://127.0.0.1:8080/)
+Registrá un contacto ficticio, buscalo y usá el menú de su fila para editarlo o eliminarlo. El menú **Tema** recuerda la elección en el navegador. Si configuraste `PORT` o `APP_ALLOWED_ORIGINS`, abrí la aplicación desde un origen permitido. [Interfaz local en el puerto 8080](http://127.0.0.1:8080/)
 
 Para revisar la recuperación, usá la pestaña Network del navegador y bloqueá temporalmente `*/api/contacts?page=*` mientras registrás un contacto. Después del `201`, quitá el bloqueo y usá **Reintentar** en el directorio. En Network se puede comprobar que se repite el GET de la primera página. Para ejecutar esta comprobación con una base descartable, usá el entorno descrito en **Comprobación manual de la API de contactos**.
 
@@ -23,20 +23,20 @@ Los recursos de terceros se sirven desde el mismo origen. Las versiones, distrib
 Esquema local de contactos
 --------------------------
 
-Desde la raíz del repositorio, inicia el servicio MySQL de Docker Compose.
+Desde la raíz del repositorio, iniciá el servicio MySQL de Docker Compose.
 
 ```sh
-docker compose up -d --wait mysql
+docker compose up -d mysql
 ```
 
-Con un volumen nuevo, MySQL ejecuta `database/schema.sql` durante el primer arranque. Para aplicar el esquema a un volumen ya inicializado, abre el cliente e introduce la contraseña del usuario local (`DB_PASSWORD` en Compose).
+En el primer arranque, MySQL aplica `database/schema.sql` y la inicialización crea la cuenta indicada en `DB_USERNAME` y `DB_PASSWORD`. Cuando MySQL acepte conexiones, podés administrar un volumen existente abriendo una sesión local como `root` con la contraseña administrativa de ese volumen.
 
 ```sh
 docker compose exec mysql sh -c \
-    'exec mysql --user="$MYSQL_USER" --password --database="$MYSQL_DATABASE"'
+    'exec mysql --protocol=SOCKET --user=root --password --database="$MYSQL_DATABASE"'
 ```
 
-En el cliente MySQL, aplica el archivo montado y consulta las restricciones, los tipos de datos y los índices.
+En el cliente MySQL, aplicá el archivo montado si hace falta y consultá las restricciones, los tipos y los índices.
 
 ```sql
 SOURCE /docker-entrypoint-initdb.d/01-contacts.sql;
@@ -47,7 +47,22 @@ SHOW INDEX FROM contacts;
 
 `CREATE TABLE IF NOT EXISTS` permite reaplicar el archivo y conserva la definición y las filas de `contacts` si la tabla ya existe. Compara `SHOW CREATE TABLE` con `database/schema.sql` para verificar la definición instalada.
 
-La verificación local con MySQL 8.4.13 cubrió el arranque con un directorio de datos vacío, la reaplicación del esquema con filas existentes, los índices, los conflictos de unicidad y el rechazo de teléfonos inválidos.
+Permisos en un volumen local existente
+-------------------------------------
+
+La inicialización de MySQL se ejecuta únicamente al crear el volumen. Para acotar los permisos de la cuenta de ejecución anterior, usá la sesión administrativa del apartado anterior.
+
+El ejemplo usa la cuenta `'app'@'%'` y la base `contacts`. Confirmá primero la cuenta y el alcance de su concesión anterior con `SHOW GRANTS`. Aplicá el `REVOKE` del ejemplo únicamente si aparece la concesión general sobre ese esquema. Si la aplicación usaba una cuenta administrativa o compartida, creá una cuenta dedicada siguiendo el procedimiento de Railway.
+
+```sql
+SHOW GRANTS FOR 'app'@'%';
+GRANT SELECT, DELETE, INSERT (name, email, phone), UPDATE (name, email, phone)
+    ON `contacts`.contacts TO 'app'@'%';
+REVOKE ALL PRIVILEGES ON `contacts`.* FROM 'app'@'%';
+SHOW GRANTS FOR 'app'@'%';
+```
+
+Si cambiaste el nombre del esquema, usá el objeto de tabla real en el `GRANT` y el alcance exacto que muestra `SHOW GRANTS` en el `REVOKE`. Estos cambios afectan solo los permisos. Conservá el volumen y arrancá la aplicación con `docker compose up -d --build --wait`.
 
 Comprobación manual de la base HTTP
 ----------------------------------
@@ -84,7 +99,7 @@ Orígenes permitidos
 
 `APP_ALLOWED_ORIGINS` contiene orígenes HTTP completos separados por comas. Escribe el esquema y el host en minúsculas, incluye el puerto cuando difiera del predeterminado para el esquema y omite la barra final. Docker Compose admite por defecto `localhost` y `127.0.0.1` con el puerto publicado por `PORT`. Puedes reemplazar la lista en `.env`.
 
-En Railway, define `APP_ALLOWED_ORIGINS` en las variables del servicio de la aplicación con el origen HTTPS público efectivo, por ejemplo `https://contactos.example.com`. Si hay varios dominios públicos autorizados, enuméralos explícitamente. Una lista vacía rechaza los POST que incluyan `Origin`. Las solicitudes sin `Origin`, como las de curl, siguen admitidas. El backend compara contra esta configuración y no usa `Host` ni `X-Forwarded-*` para autorizar solicitudes. [Variables de Railway](https://docs.railway.com/variables)
+En Railway, definí `APP_ALLOWED_ORIGINS` con el origen HTTPS público efectivo, por ejemplo `https://contactos.example.com`. Si hay varios orígenes permitidos, enumeralos explícitamente. Una lista vacía rechaza las escrituras que incluyan `Origin`. Las solicitudes sin esa cabecera, como las de curl, siguen admitidas. La comparación usa la lista configurada e ignora `Host` y `X-Forwarded-*`. Este control se aplica al origen de la solicitud y la demo sigue siendo pública. [Variables de Railway](https://docs.railway.com/variables)
 
 Inicialización del esquema en Railway
 -------------------------------------
@@ -106,27 +121,26 @@ SHOW FULL COLUMNS FROM contacts;
 
 `CREATE TABLE IF NOT EXISTS` conserva los datos y la definición de una tabla existente. Si la definición difiere del archivo, prepara una migración revisada antes de habilitar la API. [Manual de MySQL](https://dev.mysql.com/doc/refman/8.4/en/create-table.html)
 
-En el servicio de aplicación, configura `DB_HOST` con el DNS privado del servicio MySQL, junto con `DB_PORT`, `DB_DATABASE`, `DB_USERNAME` y `DB_PASSWORD`. La cuenta de ejecución requiere `SELECT` e `INSERT` sobre `contacts`. Comprueba el acceso con esa cuenta mediante `SELECT 1 FROM contacts LIMIT 0;`. La sonda `/health` comprueba la conexión mediante `SELECT 1`. Define también `APP_ALLOWED_ORIGINS` con los orígenes HTTPS de ese entorno. [Red privada de Railway](https://docs.railway.com/networking/private-networking/how-it-works)
+Prepará la cuenta de ejecución antes de desplegar el CRUD público y verificá que la base contenga exclusivamente datos ficticios. Desde la sesión administrativa, elegí un nombre de cuenta nuevo y reemplazá `contact_db` por el resultado de `SELECT DATABASE()`. MySQL muestra la contraseña generada en la respuesta de `CREATE USER`. Guardala directamente en las variables del servicio de aplicación.
+
+```sql
+CREATE USER 'contact_runtime'@'%' IDENTIFIED BY RANDOM PASSWORD;
+GRANT SELECT, DELETE, INSERT (name, email, phone), UPDATE (name, email, phone)
+    ON `contact_db`.contacts TO 'contact_runtime'@'%';
+SHOW GRANTS FOR 'contact_runtime'@'%';
+```
+
+Configurá `DB_HOST` con el DNS privado de MySQL. Definí `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD` y `APP_ALLOWED_ORIGINS`. Reservá las credenciales administrativas para la inicialización y mantenimiento, y mantené MySQL sin un TCP Proxy público. Comprobá `SELECT 1 FROM contacts LIMIT 0;` y `SHOW GRANTS;` con la cuenta de ejecución. La sonda `/health` comprueba la conexión mediante `SELECT 1`. [Red privada de Railway](https://docs.railway.com/networking/private-networking/how-it-works) · [Permisos MySQL](https://dev.mysql.com/doc/refman/8.4/en/grant.html)
 
 Gestión individual de contactos
 -------------------------------
 
-Las rutas individuales se habilitan solo con `APP_CONTACT_MANAGEMENT_ENABLED=true` y `APP_ENV=development` o `test`. En Railway, mantené `APP_ENV=production` y el interruptor deshabilitado. La cuenta pública conserva `SELECT` e `INSERT`. Una cuenta de ejecución en un entorno aislado con gestión habilitada agrega `UPDATE (name, email, phone)` y `DELETE` sobre `contacts`. Podés verificar los permisos efectivos con `SHOW GRANTS` desde la cuenta de ejecución.
-
-Para probar los menús y diálogos con el Compose habitual, ejecutá el siguiente comando sobre la base de desarrollo y abrí `http://localhost:8080`. Registrá un contacto ficticio y usá el menú de su fila para editarlo o eliminarlo.
-
-```sh
-APP_ENV=development APP_CONTACT_MANAGEMENT_ENABLED=true PORT=8080 \
-    APP_ALLOWED_ORIGINS=http://localhost:8080,http://127.0.0.1:8080 \
-    docker compose up -d --build --wait
-```
-
-El siguiente bloque usa datos ficticios, MySQL en memoria y un proyecto Compose aislado. Requiere Docker Compose, curl y Python 3. El entorno se retira al terminar.
+La edición y eliminación están disponibles al iniciar el Compose habitual. El siguiente bloque comprueba también la API con datos ficticios, MySQL en memoria y un proyecto Compose aislado. Requiere Docker Compose, curl y Python 3. El entorno se retira al terminar.
 
 ```sh
 (
     set -eu
-    export APP_CONTACT_MANAGEMENT_ENABLED=true CONTACT_E2E_PORT=18089
+    export CONTACT_E2E_PORT=18089
     stack() {
         docker compose --env-file /dev/null -p "contacts-item-check-$$" \
             -f compose.test.yaml --profile e2e "$@"
@@ -240,7 +254,7 @@ Para ejecutar las pruebas unitarias del validador y el servicio de contactos des
 docker compose -f compose.test.yaml run --build --rm --no-deps -T tests composer test:unit
 ```
 
-La suite unitaria completó 70 pruebas y 82 aserciones con PHP 8.4.28 y PHPUnit 13.4.8.
+La suite unitaria completó 97 pruebas y 134 aserciones con PHP 8.4.28 y PHPUnit 13.4.8.
 
 Desde la raíz del repositorio, ejecuta la suite PHPUnit de la base HTTP. Usa la composición de la aplicación y una sonda MySQL simulada.
 
@@ -248,7 +262,7 @@ Desde la raíz del repositorio, ejecuta la suite PHPUnit de la base HTTP. Usa la
 docker compose -f compose.test.yaml run --build --rm --no-deps -T tests composer test:http
 ```
 
-La suite HTTP completó 14 pruebas y 301 aserciones con PHP 8.4.28 y PHPUnit 13.4.8.
+La suite HTTP completó 15 pruebas y 307 aserciones con PHP 8.4.28 y PHPUnit 13.4.8.
 
 Para la suite de persistencia, el servicio `tests` invoca `composer test:integration` y su código de salida indica el resultado.
 
@@ -262,7 +276,7 @@ MySQL se inicia en memoria, en una red interna y sin publicar puertos. Aplica `d
 docker compose -f compose.test.yaml down
 ```
 
-La ejecución local con PHP 8.4.28, PHPUnit 13.4.8 y MySQL 8.4.13 completó 17 pruebas y 79 aserciones. El mismo resultado se obtuvo con dos órdenes aleatorios.
+La ejecución local con PHP 8.4.28, PHPUnit 13.4.8 y MySQL 8.4.13 completó 26 pruebas y 139 aserciones.
 
 La suite de la API pasa por Apache y PHP reales, y comprueba las filas en MySQL. El perfil `api` usa el esquema de producción en una base en memoria sin puertos publicados. Un segundo Apache apunta a un MySQL inaccesible para probar los rechazos tempranos y el error 500. El proyecto de pruebas tiene un volumen propio para capturar y verificar los logs.
 
@@ -274,7 +288,7 @@ La suite de la API pasa por Apache y PHP reales, y comprueba las filas en MySQL.
 )
 ```
 
-Con PHP 8.4.28, PHPUnit 13.4.8 y MySQL 8.4.13, la suite de la API completó 29 pruebas y 1199 aserciones. Las cuatro suites completaron 130 pruebas y 1661 aserciones.
+Con PHP 8.4.28, PHPUnit 13.4.8 y MySQL 8.4.13, la suite de la API completó 72 pruebas y 2872 aserciones. Las cuatro suites completaron 210 pruebas y 3452 aserciones.
 
 Pruebas del frontend en macOS
 -----------------------------

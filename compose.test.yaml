@@ -20,6 +20,14 @@ x-api-app: &api-app
 services:
   mysql-test:
     image: mysql:8.4
+    entrypoint:
+      - /bin/bash
+      - -ec
+      - |
+        install -m 0644 /run/init-runtime-user.sh /docker-entrypoint-initdb.d/02-runtime-user.sh
+        exec docker-entrypoint.sh "$$@"
+      - --
+    command: [mysqld]
     networks: [integration]
     environment:
       MYSQL_DATABASE: contacts_test
@@ -27,11 +35,14 @@ services:
       MYSQL_PASSWORD: local_test_password
       MYSQL_ROOT_PASSWORD: local_test_root_password
       MYSQL_ROOT_HOST: localhost
+      DB_USERNAME: contacts_api_test
+      DB_PASSWORD: local_test_api_password
     tmpfs:
       - /var/lib/mysql
     volumes:
       - ./database/schema.sql:/docker-entrypoint-initdb.d/01-contacts.sql:ro
-      - ./tests/Support/mysql-permissions.sql:/docker-entrypoint-initdb.d/02-test-permissions.sql:ro
+      - ./database/init-runtime-user.sh:/run/init-runtime-user.sh:ro
+      - ./tests/Support/mysql-permissions.sql:/docker-entrypoint-initdb.d/03-test-permissions.sql:ro
     healthcheck:
       test:
         - CMD-SHELL
@@ -66,8 +77,6 @@ services:
     <<: *api-app
     environment: &api-env
       <<: *test-db
-      APP_ENV: test
-      APP_CONTACT_MANAGEMENT_ENABLED: "true"
       APP_ALLOWED_ORIGINS: https://contacts.example.invalid
       DB_USERNAME: contacts_api_test
       DB_PASSWORD: local_test_api_password
@@ -83,13 +92,6 @@ services:
       DB_HOST: 127.0.0.1
     command: [bash, -c, "exec /usr/local/bin/start-app > >(tee -a /api-test-logs/offline.log) 2>&1"]
 
-  api-app-disabled:
-    <<: *api-app
-    environment:
-      <<: *api-env
-      APP_ENV: production
-      DB_HOST: 127.0.0.1
-
   api-tests:
     <<: *php-tests
     profiles: [api]
@@ -97,8 +99,6 @@ services:
       api-app:
         condition: service_healthy
       api-app-offline:
-        condition: service_healthy
-      api-app-disabled:
         condition: service_healthy
     volumes:
       - *test-config
@@ -114,8 +114,6 @@ services:
       - "127.0.0.1:${CONTACT_E2E_PORT:-18084}:8080"
     environment:
       <<: *test-db
-      APP_ENV: test
-      APP_CONTACT_MANAGEMENT_ENABLED: "${APP_CONTACT_MANAGEMENT_ENABLED:-false}"
       APP_ALLOWED_ORIGINS: "http://127.0.0.1:${CONTACT_E2E_PORT:-18084}"
       DB_USERNAME: contacts_api_test
       DB_PASSWORD: local_test_api_password

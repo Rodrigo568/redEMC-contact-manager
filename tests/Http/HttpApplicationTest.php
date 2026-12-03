@@ -78,7 +78,7 @@ final class HttpApplicationTest extends TestCase
         self::assertStringContainsString('/assets/js/contacts.js', $html);
         self::assertStringContainsString('/assets/js/theme.js', $html);
         self::assertStringContainsString('id="contact-row-template"', $html);
-        self::assertStringContainsString('data-contact-management-enabled="false"', $html);
+        self::assertStringContainsString('id="contact-management-template"', $html);
         self::assertStringNotContainsString('/assets/js/preview.js', $html);
         self::assertStringNotContainsString('data-preview-', $html);
         self::assertStringNotContainsString('example.invalid', $html);
@@ -86,34 +86,6 @@ final class HttpApplicationTest extends TestCase
         $records = $this->logRecords();
         self::assertCount(1, $records);
         self::assertLogMatches($records[0], $response, 'GET', '/');
-    }
-
-    public function testDisabledItemRoutesNeverCallTheRepository(): void
-    {
-        $repository = $this->createMock(ContactRepository::class);
-        foreach (['find', 'update', 'delete'] as $method) {
-            $repository->expects(self::never())->method($method);
-        }
-        $app = HttpApplicationFactory::create($this->logger, static fn (): bool => false, $repository);
-        foreach (['GET', 'PUT', 'DELETE'] as $method) {
-            $response = $app->handle(fn () => $this->request($method, '/api/contacts/39279431'));
-            self::assertPublicError($response, 404, 'Recurso no encontrado.');
-        }
-        self::assertStringNotContainsString('39279431', (string) stream_get_contents($this->logStream, offset: 0));
-    }
-
-    public function testReportsTheEnabledCapabilityOnTheHomePageWithoutConnectingToMysql(): void
-    {
-        $app = HttpApplicationFactory::create(
-            $this->logger,
-            static fn (): bool => throw new RuntimeException('Unexpected database probe.'),
-            $this->createStub(ContactRepository::class),
-            contactManagementEnabled: true,
-        );
-        $response = $app->handle(fn () => $this->request('GET', '/'));
-
-        self::assertSame(200, $response->getStatusCode());
-        self::assertStringContainsString('data-contact-management-enabled="true"', (string) $response->getBody());
     }
 
     public function testExactRoutesTakePrecedenceOverAnItemRouteEvenWhenTheyRejectTheMethod(): void

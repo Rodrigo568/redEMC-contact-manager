@@ -3,7 +3,8 @@ info:
   title: Contact Manager API
   version: 0.1.0
   description: |
-    Contrato de disponibilidad, registro, búsqueda y gestión individual de contactos.
+    API de demostración pública para datos ficticios. Cualquier visitante puede consultar,
+    buscar, registrar, editar y eliminar contactos sin autenticación ni autorización.
     En las respuestas generadas por PHP, `X-Request-ID` identifica la solicitud.
     El servidor genera este identificador. Los errores de `/api/contacts` repiten el valor en `request_id`.
     Las respuestas de contactos incluyen `Cache-Control: no-store`.
@@ -213,9 +214,8 @@ paths:
           content: *contactErrorContent
   /api/contacts/{id}:
     description: |
-      Gestión individual disponible con APP_CONTACT_MANAGEMENT_ENABLED=true y APP_ENV en
-      development o test. Cuando está deshabilitada, las solicitudes directas reciben 404.
-      Un método sin registrar recibe 405 con Allow igual a GET, PUT, DELETE cuando la ruta está habilitada.
+      Recurso individual disponible en todos los entornos.
+      Un método sin registrar recibe 405 con Allow igual a GET, PUT, DELETE.
     parameters:
       - name: id
         in: path
@@ -246,7 +246,7 @@ paths:
           headers: *contactHeaders
           content: *contactErrorContent
         '404': &contactItemNotFound
-          description: El contacto no existe o la gestión individual está deshabilitada.
+          description: El contacto no existe.
           headers: *contactHeaders
           content: *contactErrorContent
         '500': &contactItemFailure

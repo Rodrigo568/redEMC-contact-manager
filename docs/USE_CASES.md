@@ -1,7 +1,7 @@
 Casos de uso e interacciones
 ===========================
 
-Actor: visitante de la demo. Los casos describen el comportamiento previsto, no funcionalidades ya implementadas.
+El actor es cualquier visitante de la demo pública. Puede usar todos los flujos con datos ficticios sin iniciar sesión.
 
 Caso de uso 01: Registrar contacto
 ----------------------------------
@@ -88,7 +88,7 @@ Al cambiar el término, la interfaz vuelve a la primera página, espera 300 ms d
 Editar o eliminar un contacto
 -----------------------------
 
-En un entorno habilitado, el visitante abre el menú del contacto y elige **Editar contacto** o **Eliminar contacto**. El diálogo consulta el contacto individual y recibe su etiqueta de versión. La edición precarga los campos y conserva el borrador ante errores. La eliminación muestra el nombre actualizado y pide confirmación explícita.
+El visitante abre el menú del contacto y elige **Editar contacto** o **Eliminar contacto**. El diálogo consulta el contacto individual y recibe su etiqueta de versión. La edición precarga los campos y conserva el borrador ante errores. La eliminación muestra el nombre actualizado y pide confirmación explícita.
 
 Si el registro cambió, el diálogo permite consultar la versión actual. Antes de volver a editar, el visitante elige si carga esos datos o conserva su borrador. Si se pierde la respuesta de una escritura, **Verificar resultado** consulta el estado antes de permitir otro intento. Si el contacto ya no está disponible, el directorio se actualiza al cerrar el diálogo.
 

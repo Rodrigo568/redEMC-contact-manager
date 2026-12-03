@@ -28,10 +28,11 @@ En la revisión local con MySQL 8.4.13 y 10.000 contactos ficticios, el conteo y
 Gestión individual
 -------------------
 
-- Unidad y HTTP: habilitación explícita, prioridad de rutas exactas, ID estricto, validación compartida y rechazo temprano cuando faltan precondiciones o está deshabilitada la gestión.
+- Unidad y HTTP: prioridad de rutas exactas, ID estricto, validación compartida y rechazo temprano cuando faltan precondiciones.
 - Integración MySQL: edición sin cambios, conservación de ID y fecha, duplicados de terceros, borrado definitivo, reversión ante fallos y dos escrituras que compiten por la misma fila.
-- API: etiqueta de los bytes JSON entregados, `If-Match` ausente, inválido u obsoleto, acceso bloqueado en producción, permisos de la cuenta de ejecución, cabeceras, cuerpo vacío en `204` y privacidad de logs.
-- Navegador: revisar menú, Escape, foco, cancelación, duplicados, `412`, resultado incierto, última página y edición que deja de coincidir. Comprobar ambos temas a 320, 390, 768 y 1440 px, y ausencia de acciones con la gestión deshabilitada.
+- API: CRUD completo desde la imagen de producción con la cuenta de ejecución. Verificar etiqueta de los bytes JSON, `If-Match` ausente, inválido u obsoleto, cabeceras, cuerpo vacío en `204` y privacidad de logs. Comprobar que MySQL deniega cambios de esquema, creación de usuarios y escrituras sobre las columnas de sistema.
+- Inyección: comprobar búsquedas literales con comillas y comodines, errores de validación que excluyan el marcado recibido y respuestas JSON con marcado ficticio sembrado directamente en MySQL. En navegador, verificar que los datos y los mensajes se inserten como texto.
+- Navegador: revisar menú, Escape, foco, cancelación, duplicados, `412`, resultado incierto, última página y edición que deja de coincidir. Comprobar ambos temas a 320, 390, 768 y 1440 px.
 - Regresión: mantener alta, listado, búsqueda y paginación con la matriz existente de Playwright.
 
 Quality gates

@@ -35,7 +35,7 @@ La confirmación aparece junto al formulario y se puede cerrar con un botón acc
 Gestión desde el directorio
 ---------------------------
 
-En entornos habilitados, un botón de tres puntos al final de cada fila abre las acciones. El menú se alinea a la derecha y puede abrir por encima del botón si queda cerca del borde inferior. Admite flechas, Escape y cierre al pulsar fuera. Los diálogos reutilizan la tipografía, los campos y los colores del directorio. En edición se enfoca el primer campo tras la carga. En eliminación se enfoca primero **Cancelar** y el botón de confirmación usa el color destructivo.
+Un botón de tres puntos al final de cada fila abre las acciones. El menú se alinea a la derecha y puede abrir por encima del botón si queda cerca del borde inferior. Admite flechas, Escape y cierre al pulsar fuera. Los diálogos reutilizan la tipografía, los campos y los colores del directorio. En edición se enfoca el primer campo tras la carga. En eliminación se enfoca primero **Cancelar** y el botón de confirmación usa el color destructivo.
 
 Un conflicto conserva el borrador hasta que el visitante revisa la versión actual y elige qué datos usar. Los errores y las opciones de recuperación permanecen visibles. El foco vuelve al botón de la fila o pasa a una fila próxima o al encabezado si esa fila desaparece. La edición y eliminación usan la misma confirmación que el alta, con cinco segundos de tiempo activo, cierre manual y salida de 280 ms. Los menús y diálogos respetan la preferencia de movimiento reducido.
 
