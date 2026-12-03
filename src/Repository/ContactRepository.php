@@ -25,6 +25,7 @@ interface ContactRepository
      * Lee el total y los contactos de la misma instantánea, con fecha e ID descendentes.
      * Una página fuera de rango devuelve una lista vacía con los metadatos de la consulta.
      *
+     * @param ?string $search Término normalizado para buscar en nombre, email o celular, o null para listar todos.
      * @return array{
      *     contacts: list<Contact>,
      *     page: positive-int,
@@ -35,5 +36,5 @@ interface ContactRepository
      * @throws InvalidArgumentException Si la página es menor que 1.
      * @throws RuntimeException Si falla la consulta.
      */
-    public function paginate(int $page): array;
+    public function paginate(int $page, ?string $search = null): array;
 }

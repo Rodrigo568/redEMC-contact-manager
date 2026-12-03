@@ -9,6 +9,7 @@ enum ErrorCode: string
     case InvalidRequest = 'invalid_request';
     case InvalidJson = 'invalid_json';
     case InvalidPage = 'invalid_page';
+    case InvalidSearch = 'invalid_search';
     case OriginNotAllowed = 'origin_not_allowed';
     case RouteNotFound = 'route_not_found';
     case MethodNotAllowed = 'method_not_allowed';

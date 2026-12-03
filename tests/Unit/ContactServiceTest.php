@@ -91,7 +91,8 @@ final class ContactServiceTest extends TestCase
         yield 'phone conflict' => [new DuplicatePhoneException()];
     }
 
-    public function testDelegatesPaginationAndReturnsTheRepositoryMetadata(): void
+    #[DataProvider('paginationSearches')]
+    public function testDelegatesPaginationAndReturnsTheRepositoryMetadata(?string $search): void
     {
         $contact = new Contact(
             1,
@@ -103,9 +104,16 @@ final class ContactServiceTest extends TestCase
         $page = ['contacts' => [$contact], 'page' => 2, 'pageSize' => 8, 'total' => 9, 'totalPages' => 2];
         $repository = $this->createMock(ContactRepository::class);
         $repository->expects(self::never())->method('create');
-        $repository->expects(self::once())->method('paginate')->with(2)->willReturn($page);
+        $repository->expects(self::once())->method('paginate')->with(2, $search)->willReturn($page);
         $service = new ContactService($repository, new ContactValidator());
 
-        self::assertSame($page, $service->paginate(2));
+        self::assertSame($page, $search === null ? $service->paginate(2) : $service->paginate(2, $search));
+    }
+
+    /** @return iterable<string, array{?string}> */
+    public static function paginationSearches(): iterable
+    {
+        yield 'unfiltered by default' => [null];
+        yield 'with a normalized term' => ['Peña'];
     }
 }

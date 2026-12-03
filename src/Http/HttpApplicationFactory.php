@@ -11,6 +11,7 @@ use App\Http\Middleware\RequestLoggingMiddleware;
 use App\Http\Middleware\SecurityHeadersMiddleware;
 use App\Repository\ContactRepository;
 use App\Service\ContactService;
+use App\Validator\ContactSearchValidator;
 use App\Validator\ContactValidator;
 use Closure;
 use Laminas\Diactoros\ResponseFactory;
@@ -43,6 +44,7 @@ final class HttpApplicationFactory
         $headers = new SecurityHeadersMiddleware();
         $contacts = new ContactController(
             new ContactService($contactRepository, new ContactValidator()),
+            new ContactSearchValidator(),
             $json,
             $errors,
             $allowedOrigins,

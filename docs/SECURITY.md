@@ -23,6 +23,8 @@ La política aplica `Cache-Control: no-store` a las respuestas PHP, incluidos lo
 
 El servidor genera un ID nuevo por solicitud. Los errores genéricos devuelven `message` y `request_id`, con `errors` como objeto opcional de mensajes por campo. El cuerpo del 503 de `/health` conserva su formato de disponibilidad y se correlaciona por la cabecera. Monolog escribe JSON en stderr con una lista cerrada de campos. Un fallo del logger deja disponible la respuesta HTTP. El log de acceso de Apache registra el estado y la duración.
 
+`GET /api/contacts` valida `search` antes de abrir la conexión a MySQL. El texto se pasa como parámetro PDO y sus caracteres especiales de `LIKE` se escapan como literales. Los mensajes y el código interno `invalid_search` excluyen el término recibido. La prueba de API verifica que el texto y su codificación URL queden fuera de la salida de Monolog y Apache para consultas exitosas, inválidas y sin conexión a MySQL. El navegador conserva el término en memoria y envía la query mediante AJAX al mismo origen. Los resultados se insertan como nodos de texto. Antes de desplegar este filtro, queda pendiente verificar con un valor ficticio qué conserva el log HTTP de Railway sobre la query.
+
 No se contempla un mecanismo de autenticación en esta versión, dado que la aplicación tiene como finalidad demostrar las funcionalidades de registro y consulta de contactos.
 
 En un entorno de producción, el acceso a los endpoints debería restringirse a usuarios autenticados y autorizados. También sería necesario establecer políticas de privacidad, retención de datos y controles de acceso acordes a las necesidades del sistema.

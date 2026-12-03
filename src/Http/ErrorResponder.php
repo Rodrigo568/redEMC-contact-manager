@@ -19,6 +19,7 @@ final readonly class ErrorResponder
             ErrorCode::InvalidRequest => [400, 'Solicitud inválida.'],
             ErrorCode::InvalidJson => [400, 'El cuerpo debe ser un objeto JSON válido en UTF-8.'],
             ErrorCode::InvalidPage => [400, 'Parámetro de paginación inválido.'],
+            ErrorCode::InvalidSearch => [400, 'Parámetro de búsqueda inválido.'],
             ErrorCode::OriginNotAllowed => [403, 'Origen de la solicitud no permitido.'],
             ErrorCode::RouteNotFound => [404, 'Recurso no encontrado.'],
             ErrorCode::MethodNotAllowed => [405, 'Método no permitido.'],

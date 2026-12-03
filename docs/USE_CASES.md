@@ -78,7 +78,9 @@ Caso de uso 02: Consultar contactos
 
 El visitante abre la aplicación o cambia de página. La interfaz solicita hasta ocho contactos, renderiza los resultados y actualiza los controles de paginación sin recargar. Si no hay resultados, muestra un estado vacío. Si falla la consulta, informa el problema y permite reintentar.
 
-Caso de uso 03: Buscar contactos (mejora propuesta)
---------------------------------------------------
+Buscar contactos
+----------------
 
-El visitante introduce un término. La interfaz vuelve a la primera página, espera un breve intervalo antes de consultar y descarta respuestas obsoletas. El servidor busca por nombre, email o teléfono y pagina resultados. Limpiar la búsqueda restaura el listado general.
+La API recibe un término opcional en `GET /api/contacts`, busca por nombre, email o celular en todo el directorio y devuelve hasta ocho coincidencias con el total filtrado. Un término inválido genera un error asociado a `search`. Una consulta válida sin coincidencias devuelve una lista vacía.
+
+Al cambiar el término, la interfaz vuelve a la primera página, espera 300 ms desde la última edición y descarta las respuestas obsoletas. Al limpiar el campo, consulta de inmediato el listado general. Un fallo conserva el término y permite reintentar la consulta. Un alta confirmada limpia el filtro y vuelve a la primera página con un aviso. Si falla el refresco posterior al alta, se reintenta solo el listado. Un alta incierta conserva el formulario y la búsqueda para que el visitante pueda revisar el resultado antes de decidir si vuelve a enviar.

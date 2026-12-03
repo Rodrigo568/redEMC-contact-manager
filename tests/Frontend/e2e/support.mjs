@@ -25,7 +25,7 @@ export function form(page) {
         email: region.getByRole('textbox', { name: 'Email' }),
         phone: region.getByRole('textbox', { name: 'Celular (opcional)' }),
         submit: region.getByRole('button', { name: 'Registrar contacto' }),
-        saved: region.getByRole('status').filter({ hasText: 'Contacto registrado.' }),
+        saved: region.getByRole('button', { name: 'Cerrar confirmación' }),
     };
 }
 

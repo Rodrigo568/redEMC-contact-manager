@@ -1,5 +1,7 @@
 import { validateContact } from './contact-validation.js';
 import { createContact, getContactId, getRequestId, listContacts, readDirectoryPage } from './contact-api.js';
+import { validateSearch } from './contact-search.js';
+import { setupConfirmation } from './confirmation.js';
 
 const form = document.getElementById('contact-form');
 const fields = Object.fromEntries([...form.querySelectorAll('input')].map((field) => [field.name, field]));
@@ -8,7 +10,9 @@ const registerButton = form.querySelector('[data-register]');
 const registerLabel = form.querySelector('[data-register-label]');
 const registerSpinner = form.querySelector('[data-register-spinner]');
 const registerStatus = form.querySelector('[data-register-status]');
-const success = form.querySelector('[data-form-success]');
+const confirmRegistration = setupConfirmation(
+    form.querySelector('[data-form-success]'), form.querySelector('[data-confirmation-status]'), registerButton,
+);
 const formFailure = form.querySelector('[data-form-failure]');
 const formAlert = form.querySelector('[data-form-alert]');
 const reviewButton = form.querySelector('[data-review-directory]');
@@ -18,11 +22,15 @@ const count = document.querySelector('[data-directory-count]');
 const range = document.querySelector('[data-directory-range]');
 const footer = document.querySelector('[data-directory-footer]');
 const content = document.querySelector('[data-directory-content]');
+const searchInput = document.getElementById('directory-search');
+const searchError = document.getElementById('directory-search-error');
+const clearSearchButton = document.querySelector('[data-search-clear]');
 const directoryStatus = document.querySelector('[data-directory-status]');
 const directoryFailure = document.querySelector('[data-directory-failure]');
 const directoryAlert = document.querySelector('[data-directory-alert]');
 const retryButton = directoryFailure.querySelector('[data-directory-retry]');
 const empty = content.querySelector('[data-directory-empty]');
+const searchEmpty = content.querySelector('[data-search-empty]');
 const skeleton = content.querySelector('[data-directory-skeleton]');
 const list = content.querySelector('.contact-list');
 const paginationNav = document.querySelector('[data-directory-pagination]');
@@ -34,11 +42,21 @@ const rowTemplate = document.getElementById('contact-row-template');
 const formatDate = new Intl.DateTimeFormat('es-UY', { dateStyle: 'medium', timeZone: 'America/Montevideo' });
 const formatNumber = new Intl.NumberFormat('es-UY');
 const stackedRows = window.matchMedia('(max-width: 767.98px)');
+const searchDelay = 300;
 let saving = false;
 let pageRequest = null;
 let pageGeneration = 0;
-let displayedPage = 1;
-let failedPage = 1;
+let currentSearch = '';
+let searchTimer = null;
+let composing = false;
+let interruptedQuery = null;
+/** @typedef {{page: number, search: string}} DirectoryQuery */
+/** @type {?DirectoryQuery} */
+let pendingQuery = null;
+/** @type {?DirectoryQuery} */
+let displayedQuery = null;
+/** @type {?DirectoryQuery} */
+let failedQuery = null;
 let refreshAfterSave = false;
 let newContactId = null;
 
@@ -135,10 +153,14 @@ function setSaving(inProgress) {
 
 function confirmSave(contact) {
     form.reset();
-    success.replaceChildren(document.getElementById('contact-success-template').content.cloneNode(true));
+    const hadSearch = currentSearch !== '' || validateSearch(searchInput.value).term !== '';
+    clearSearchInput();
+    currentSearch = '';
+    interruptedQuery = null;
+    confirmRegistration(hadSearch ? 'Contacto registrado. Se limpió la búsqueda.' : 'Contacto registrado.');
     newContactId = getContactId(contact);
     refreshAfterSave = true;
-    loadPage(1);
+    loadPage({ page: 1, search: '' });
 }
 
 function handleSaveFailure(xhr, values, focusAtSubmit) {
@@ -168,7 +190,6 @@ function submitContact(event) {
 
     const { values, errors } = validateContact(readForm());
     rejectedValues.clear();
-    success.replaceChildren();
     if (showFieldErrors(errors)) return;
 
     formFailure.hidden = true;
@@ -248,41 +269,57 @@ function renderPagination(page, totalPages) {
 }
 
 /** @param {{data: import('./contact-api.js').Contact[], pagination: import('./contact-api.js').Pagination}} result */
-function renderDirectory({ data, pagination }, navigationFocus) {
+function renderDirectory({ data, pagination }, query, navigationFocus) {
     const { page, pageSize, total, totalPages } = pagination;
     const hadRetryFocus = document.activeElement === retryButton;
     const revealNewPage = stackedRows.matches && document.activeElement === navigationFocus;
     const start = (page - 1) * pageSize + 1;
     const end = start + data.length - 1;
 
-    displayedPage = page;
-    count.textContent = `${formatNumber.format(total)} ${total === 1 ? 'contacto' : 'contactos'}`;
+    displayedQuery = query;
+    const filtered = query.search !== '';
+    const countLabel = filtered ? ['resultado', 'resultados'] : ['contacto', 'contactos'];
+    count.textContent = `${formatNumber.format(total)} ${countLabel[total === 1 ? 0 : 1]}`;
+    count.hidden = false;
     range.textContent = data.length ? `${formatNumber.format(start)}–${formatNumber.format(end)} de ${formatNumber.format(total)}` : '';
-    directoryFailure.hidden = true;
-    directoryAlert.textContent = '';
-    empty.hidden = data.length > 0;
+    clearDirectoryFailure();
+    empty.hidden = data.length > 0 || filtered;
+    searchEmpty.hidden = data.length > 0 || !filtered;
     list.hidden = data.length === 0;
     list.replaceChildren(...data.map((contact) => makeContactRow(contact, newContactId)));
     renderPagination(page, totalPages);
     footer.hidden = data.length === 0;
-    if (hadRetryFocus || revealNewPage) heading.focus();
+    if (hadRetryFocus && filtered) searchInput.focus();
+    else if (hadRetryFocus || revealNewPage) heading.focus();
 
     refreshAfterSave = false;
     if (page === 1) newContactId = null;
     directoryStatus.classList.add('visually-hidden');
     directoryStatus.textContent = data.length
-        ? `Página ${page} de ${totalPages}. Contactos ${range.textContent}.`
-        : 'Todavía no hay contactos.';
+        ? `Página ${page} de ${totalPages}. ${filtered ? 'Resultados' : 'Contactos'} ${range.textContent}.`
+        : (filtered ? 'No encontramos contactos.' : 'Todavía no hay contactos.');
 }
 
-function showDirectoryFailure(page, xhr, navigationFocus, retryPage = page) {
-    failedPage = retryPage;
+function clearDirectoryFailure() {
+    failedQuery = null;
+    directoryFailure.hidden = true;
+    directoryAlert.textContent = '';
+}
+
+function showDirectoryFailure(query, xhr, navigationFocus, retryQuery = query) {
+    failedQuery = retryQuery;
     directoryFailure.hidden = false;
+    const sameSearch = displayedQuery?.search === query.search;
     let message = 'No pudimos cargar los contactos. Volvé a intentarlo.';
     if (refreshAfterSave) {
         message = 'El contacto se guardó. No pudimos actualizar el directorio.';
-    } else if (!list.hidden && page !== displayedPage) {
-        message = `No pudimos cargar la página ${page}. Seguís viendo la página ${displayedPage}.`;
+    } else if (!list.hidden && sameSearch && query.page !== displayedQuery.page) {
+        message = `No pudimos cargar la página ${query.page}. Seguís viendo la página ${displayedQuery.page}.`;
+    } else if (query.search) {
+        message = 'No pudimos completar la búsqueda. Volvé a intentarlo.';
+    }
+    if (!list.hidden && !sameSearch) {
+        message += ' Seguís viendo los resultados anteriores.';
     }
     directoryFailure.querySelector('[data-directory-error]').textContent = message;
     directoryAlert.textContent = message;
@@ -294,48 +331,133 @@ function showDirectoryFailure(page, xhr, navigationFocus, retryPage = page) {
     }
 }
 
-function loadPage(page, { navigationFocus = null, corrected = false } = {}) {
-    const generation = ++pageGeneration;
+function cancelDirectoryRequest() {
+    clearTimeout(searchTimer);
+    searchTimer = null;
+    pageGeneration += 1;
     pageRequest?.abort();
+    pageRequest = null;
+    pendingQuery = null;
+}
+
+function hidePreviousSummary() {
+    if (footer.contains(document.activeElement)) searchInput.focus({ preventScroll: true });
+    count.hidden = true;
+    footer.hidden = true;
+}
+
+function showDirectoryLoading(query) {
     content.setAttribute('aria-busy', 'true');
     retryButton.setAttribute('aria-disabled', 'true');
     directoryStatus.classList.remove('visually-hidden');
-    directoryStatus.textContent = list.hidden ? 'Cargando contactos…' : `Cargando página ${page}…`;
+    let message = list.hidden ? 'Cargando contactos…' : `Cargando página ${query.page}…`;
+    if (displayedQuery && displayedQuery.search !== query.search) {
+        hidePreviousSummary();
+        message = query.search ? 'Buscando contactos…' : 'Cargando el directorio completo…';
+        if (!list.hidden) message += ' Seguís viendo los resultados anteriores.';
+    } else if (query.search && list.hidden) {
+        message = 'Buscando contactos…';
+    }
+    if (directoryStatus.textContent !== message) directoryStatus.textContent = message;
     skeleton.hidden = !list.hidden;
     empty.hidden = true;
+    searchEmpty.hidden = true;
+}
 
-    pageRequest = listContacts(page);
+function finishDirectoryLoading() {
+    content.setAttribute('aria-busy', 'false');
+    if (failedQuery && failedQuery.search !== currentSearch) retryButton.setAttribute('aria-disabled', 'true');
+    else retryButton.removeAttribute('aria-disabled');
+    skeleton.hidden = true;
+}
+
+/** @param {DirectoryQuery} query */
+function loadPage(query, { navigationFocus = null, corrected = false } = {}) {
+    cancelDirectoryRequest();
+    const generation = pageGeneration;
+    const { page, search } = query;
+    pendingQuery = query;
+    showDirectoryLoading(query);
+
+    pageRequest = listContacts(page, search);
     pageRequest
         .done((response, _status, xhr) => {
             if (generation !== pageGeneration) return;
 
             const result = readDirectoryPage(response, page);
             if (xhr.status !== 200 || !result) {
-                showDirectoryFailure(page, xhr, navigationFocus);
+                showDirectoryFailure(query, xhr, navigationFocus);
                 return;
             }
             const last = result.pagination.totalPages;
             if (last > 0 && page > last) {
-                if (corrected) showDirectoryFailure(page, xhr, navigationFocus, 1);
-                else loadPage(last, { navigationFocus, corrected: true });
+                if (corrected) showDirectoryFailure(query, xhr, navigationFocus, { page: 1, search });
+                else loadPage({ page: last, search }, { navigationFocus, corrected: true });
                 return;
             }
-            renderDirectory(result, navigationFocus);
+            renderDirectory(result, query, navigationFocus);
         })
         .fail((xhr, status) => {
-            if (generation === pageGeneration && status !== 'abort') showDirectoryFailure(page, xhr, navigationFocus);
+            if (generation === pageGeneration && status !== 'abort') showDirectoryFailure(query, xhr, navigationFocus);
         })
         .always(() => {
             if (generation !== pageGeneration) return;
             pageRequest = null;
-            content.setAttribute('aria-busy', 'false');
-            retryButton.removeAttribute('aria-disabled');
-            skeleton.hidden = true;
+            pendingQuery = null;
+            finishDirectoryLoading();
         });
 }
 
 function navigateToPage(page) {
-    loadPage(page, { navigationFocus: document.activeElement });
+    if (!displayedQuery || currentSearch !== displayedQuery.search || composing) return;
+    loadPage({ page, search: currentSearch }, { navigationFocus: document.activeElement });
+}
+
+function setSearchError(message) {
+    searchError.hidden = !message;
+    if (searchError.textContent !== (message ?? '')) searchError.textContent = message ?? '';
+    if (message) {
+        searchInput.setAttribute('aria-invalid', 'true');
+        searchInput.setAttribute('aria-describedby', searchError.id);
+    } else {
+        searchInput.removeAttribute('aria-invalid');
+        searchInput.removeAttribute('aria-describedby');
+    }
+}
+
+function clearSearchInput() {
+    if (document.activeElement === clearSearchButton) searchInput.focus({ preventScroll: true });
+    searchInput.value = '';
+    clearSearchButton.hidden = true;
+    setSearchError(null);
+}
+
+function updateSearch({ interrupted = null } = {}) {
+    const { term, error } = validateSearch(searchInput.value);
+    setSearchError(error);
+    if (term === currentSearch && !interrupted) return;
+
+    const query = term === currentSearch ? interrupted : { page: 1, search: term };
+    currentSearch = term;
+    cancelDirectoryRequest();
+    if (!refreshAfterSave) clearDirectoryFailure();
+
+    if (term === null) {
+        hidePreviousSummary();
+        empty.hidden = true;
+        searchEmpty.hidden = true;
+        finishDirectoryLoading();
+        directoryStatus.classList.remove('visually-hidden');
+        directoryStatus.textContent = list.hidden ? '' : 'Seguís viendo los resultados anteriores.';
+        return;
+    }
+
+    if (term === '') loadPage(query);
+    else {
+        pendingQuery = query;
+        showDirectoryLoading(query);
+        searchTimer = setTimeout(() => loadPage(query), searchDelay);
+    }
 }
 
 for (const field of Object.values(fields)) {
@@ -349,23 +471,58 @@ for (const field of Object.values(fields)) {
 form.addEventListener('submit', submitContact);
 form.querySelector('fieldset').disabled = false;
 reviewButton.addEventListener('click', () => {
+    if (currentSearch === null) {
+        searchInput.focus();
+        return;
+    }
     heading.focus();
-    loadPage(1);
+    loadPage({ page: 1, search: currentSearch });
 });
 retryButton.addEventListener('click', () => {
-    if (retryButton.getAttribute('aria-disabled') !== 'true') loadPage(failedPage);
+    if (failedQuery && retryButton.getAttribute('aria-disabled') !== 'true') loadPage(failedQuery);
 });
 previousButton.addEventListener('click', () => {
-    if (previousButton.getAttribute('aria-disabled') !== 'true') navigateToPage(displayedPage - 1);
+    if (displayedQuery && previousButton.getAttribute('aria-disabled') !== 'true') navigateToPage(displayedQuery.page - 1);
 });
 nextButton.addEventListener('click', () => {
-    if (nextButton.getAttribute('aria-disabled') !== 'true') navigateToPage(displayedPage + 1);
+    if (displayedQuery && nextButton.getAttribute('aria-disabled') !== 'true') navigateToPage(displayedQuery.page + 1);
 });
 pageNumbers.addEventListener('click', (event) => {
     const target = event.target.closest('[data-page]');
-    if (target && Number(target.dataset.page) !== displayedPage) navigateToPage(Number(target.dataset.page));
+    if (target && Number(target.dataset.page) !== displayedQuery?.page) navigateToPage(Number(target.dataset.page));
+});
+
+searchInput.addEventListener('input', (event) => {
+    clearSearchButton.hidden = searchInput.value === '';
+    if (!composing && !event.isComposing) updateSearch();
+});
+searchInput.addEventListener('compositionstart', () => {
+    composing = true;
+    interruptedQuery = pendingQuery;
+    if (interruptedQuery) cancelDirectoryRequest();
+});
+searchInput.addEventListener('compositionend', () => {
+    composing = false;
+    clearSearchButton.hidden = searchInput.value === '';
+    updateSearch({ interrupted: interruptedQuery });
+    interruptedQuery = null;
+});
+for (const eventName of ['paste', 'drop']) {
+    searchInput.addEventListener(eventName, (event) => {
+        const text = (event.clipboardData ?? event.dataTransfer)?.getData('text/plain');
+        if (text && /[\r\n]/.test(text)) {
+            event.preventDefault();
+            setSearchError(validateSearch(text).error);
+        }
+    });
+}
+clearSearchButton.addEventListener('click', () => {
+    clearSearchInput();
+    searchInput.focus({ preventScroll: true });
+    updateSearch();
 });
 
 const skeletonRow = document.getElementById('directory-skeleton-template');
 for (let index = 0; index < 4; index += 1) skeleton.append(skeletonRow.content.cloneNode(true));
-loadPage(1);
+document.querySelector('[data-directory-search]').hidden = false;
+loadPage({ page: 1, search: '' });

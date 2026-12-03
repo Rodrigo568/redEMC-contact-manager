@@ -146,6 +146,12 @@ YAML
     curl -si "$contacts?page=1"
     curl -si "$contacts?page=2"
 
+    # Coincidencia por nombre sin tilde, caracteres de LIKE literales y filtro inválido.
+    post_json '{"name":"José Peña","email":"demo%_+tag@example.invalid"}'
+    curl -siG --data-urlencode 'search=JOSE PENA' "$contacts"
+    curl -siG --data-urlencode 'search=%_+' "$contacts"
+    curl -si "$contacts?search=Jose&search=Pena"
+
     # Duplicados 409 por email y teléfono.
     post_json '{"name":"Otro contacto","email":"demo@example.invalid"}'
     post_json '{"name":"Otro contacto","email":"otro@example.invalid","phone":"091234567"}'
@@ -222,6 +228,7 @@ Con Node.js 24 LTS y Docker Desktop iniciado, ejecutá estos comandos desde la r
 ```sh
 npm --prefix tests/Frontend ci
 npm --prefix tests/Frontend exec -- playwright install chromium firefox webkit
+npm --prefix tests/Frontend run test:unit
 npm --prefix tests/Frontend run test:parity
 npm --prefix tests/Frontend run test:e2e
 ```
@@ -235,6 +242,19 @@ CONTACT_E2E_PORT=18086 npm --prefix tests/Frontend run test:e2e -- --project=web
 Ante un fallo, revisá las trazas y capturas en `tests/Frontend/test-results/` y los logs del entorno en `compose.log` dentro del mismo directorio. Playwright genera el informe HTML en `tests/Frontend/playwright-report/`. En GitHub Actions se adjuntan esos archivos cuando falla el trabajo del navegador.
 
 Playwright se fija en `1.64.1` por un cierre del proceso de Firefox al ejecutar axe con el navegador incluido en `1.65.x`. El comando usa un directorio temporal para los datos del navegador en macOS. [Incidencia de Playwright](https://github.com/microsoft/playwright/issues/44135)
+
+Para revisar el buscador en un navegador sin usar la base de desarrollo, levantá la aplicación con el perfil `e2e`. El esquema se aplica al iniciar MySQL en memoria. Abrí `http://127.0.0.1:18087`, registrá un contacto ficticio como José Peña y buscá `pena`.
+
+```sh
+export CONTACT_E2E_PORT=18087
+docker compose --env-file /dev/null -f compose.test.yaml -p contacts-search-check --profile e2e up -d --build --wait ui-app
+```
+
+Cuando termines, retirás el entorno con este comando.
+
+```sh
+docker compose --env-file /dev/null -f compose.test.yaml -p contacts-search-check --profile e2e down
+```
 
 Verificación local del repositorio
 ----------------------------------

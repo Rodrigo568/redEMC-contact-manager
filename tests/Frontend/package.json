@@ -7,6 +7,7 @@
   },
   "scripts": {
     "test:e2e": "bash run-e2e.sh",
+    "test:unit": "node --test contact-search.test.mjs confirmation.test.mjs",
     "test:parity": "node --test parity.test.mjs"
   },
   "devDependencies": {

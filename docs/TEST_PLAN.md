@@ -14,6 +14,17 @@ La suite unitaria cubre T01 a T03 y verifica con un repositorio simulado que el 
 | T08 | Security | SQLi/XSS, rutas de secretos inaccesibles, body excesivo, no PII en logs, errores sin SQL ni trazas. |
 | T09 | Performance opcional | Dataset ficticio 10k local; medir p50/p95, errores y EXPLAIN; no inventar metas alcanzadas. |
 
+Búsqueda de contactos
+---------------------
+
+- Unidad: parámetro ausente o vacío, valores repetidos y arrays, UTF-8, NFC, espacios, límite en puntos de código, controles y signos literales.
+- Integración MySQL: coincidencias por cada campo, insensibilidad a mayúsculas, acentos y ñ en el nombre, `NULL`, escape de comodines, recuento sin duplicados e inserción entre el conteo y la lectura de la página.
+- API: orden, páginas de ocho resultados filtrados, página fuera de rango, cero coincidencias, compatibilidad sin filtro, validación antes de conectar, Request IDs, cabeceras, y exclusión de términos de los logs.
+- Revisión de consultas: `EXPLAIN ANALYZE` para el conteo y la página con datos ficticios. La evaluación exhaustiva de rendimiento queda para una etapa posterior.
+- Interfaz: las pruebas unitarias de JavaScript cubren la normalización, el límite Unicode y el temporizador de confirmaciones. La matriz Playwright existente se ejecuta como regresión. El debounce, la limpieza, la paginación filtrada, la recuperación y el cierre de la confirmación se verifican en el navegador contra el entorno aislado.
+
+En la revisión local con MySQL 8.4.13 y 10.000 contactos ficticios, el conteo y el listado filtrado recorrieron la tabla completa. En una consulta amplia con `OFFSET 8000`, el ordenamiento entregó 8.008 filas a `LIMIT/OFFSET`, que devolvió ocho. La aplicación omite el `SELECT` paginado cuando el conteo es cero o la página queda fuera de rango.
+
 Quality gates
 -------------
 PHP syntax, PHPCS PSR-12, PHPStan nivel acordado, PHPUnit, Playwright para flujos críticos y build Docker. El workflow de CI incluye las suites unitaria y HTTP sin MySQL, la integración de persistencia, la suite de la API y los smoke tests de disponibilidad y recuperación. El frontend agrega la paridad en 70 casos con los validadores de JavaScript y PHP y una matriz E2E que ejecuta dos tamaños por navegador contra Apache y MySQL aislados. Los análisis con axe cubren estados representativos y complementan la evaluación manual. Los artefactos de fallos usan exclusivamente los datos ficticios de las pruebas.

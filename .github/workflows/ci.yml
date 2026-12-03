@@ -94,6 +94,8 @@ jobs:
       - uses: actions/setup-node@v7.2.0
         with:
           node-version: '24'
+      - name: Run JavaScript unit tests
+        run: npm --prefix tests/Frontend run test:unit
       - name: Compare JavaScript and PHP validation
         run: npm --prefix tests/Frontend run test:parity
 
