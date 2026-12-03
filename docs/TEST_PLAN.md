@@ -31,7 +31,8 @@ Gestión individual
 - Unidad y HTTP: habilitación explícita, prioridad de rutas exactas, ID estricto, validación compartida y rechazo temprano cuando faltan precondiciones o está deshabilitada la gestión.
 - Integración MySQL: edición sin cambios, conservación de ID y fecha, duplicados de terceros, borrado definitivo, reversión ante fallos y dos escrituras que compiten por la misma fila.
 - API: etiqueta de los bytes JSON entregados, `If-Match` ausente, inválido u obsoleto, acceso bloqueado en producción, permisos de la cuenta de ejecución, cabeceras, cuerpo vacío en `204` y privacidad de logs.
-- Regresión: mantener alta, listado, búsqueda y paginación. La matriz existente de Playwright se conserva para la etapa de interfaz.
+- Navegador: revisar menú, Escape, foco, cancelación, duplicados, `412`, resultado incierto, última página y edición que deja de coincidir. Comprobar ambos temas a 320, 390, 768 y 1440 px, y ausencia de acciones con la gestión deshabilitada.
+- Regresión: mantener alta, listado, búsqueda y paginación con la matriz existente de Playwright.
 
 Quality gates
 -------------

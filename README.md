@@ -113,6 +113,14 @@ Gestión individual de contactos
 
 Las rutas individuales se habilitan solo con `APP_CONTACT_MANAGEMENT_ENABLED=true` y `APP_ENV=development` o `test`. En Railway, mantené `APP_ENV=production` y el interruptor deshabilitado. La cuenta pública conserva `SELECT` e `INSERT`. Una cuenta de ejecución en un entorno aislado con gestión habilitada agrega `UPDATE (name, email, phone)` y `DELETE` sobre `contacts`. Podés verificar los permisos efectivos con `SHOW GRANTS` desde la cuenta de ejecución.
 
+Para probar los menús y diálogos con el Compose habitual, ejecutá el siguiente comando sobre la base de desarrollo y abrí `http://localhost:8080`. Registrá un contacto ficticio y usá el menú de su fila para editarlo o eliminarlo.
+
+```sh
+APP_ENV=development APP_CONTACT_MANAGEMENT_ENABLED=true PORT=8080 \
+    APP_ALLOWED_ORIGINS=http://localhost:8080,http://127.0.0.1:8080 \
+    docker compose up -d --build --wait
+```
+
 El siguiente bloque usa datos ficticios, MySQL en memoria y un proyecto Compose aislado. Requiere Docker Compose, curl y Python 3. El entorno se retira al terminar.
 
 ```sh

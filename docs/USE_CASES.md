@@ -88,4 +88,8 @@ Al cambiar el término, la interfaz vuelve a la primera página, espera 300 ms d
 Editar o eliminar un contacto
 -----------------------------
 
-En un entorno habilitado, el cliente consulta el contacto individual y recibe su etiqueta de versión. Para editar envía los campos editables y la etiqueta. Para eliminar envía la etiqueta que corresponde al contacto revisado. Si el registro cambió, la operación devuelve `412` y el cliente puede consultar la versión actual. Si desapareció, devuelve `404`. Si se pierde la respuesta de una escritura, la consulta individual permite verificar el estado antes de decidir si conviene repetirla. Las acciones en la interfaz corresponden a la siguiente etapa.
+En un entorno habilitado, el visitante abre el menú del contacto y elige **Editar contacto** o **Eliminar contacto**. El diálogo consulta el contacto individual y recibe su etiqueta de versión. La edición precarga los campos y conserva el borrador ante errores. La eliminación muestra el nombre actualizado y pide confirmación explícita.
+
+Si el registro cambió, el diálogo permite consultar la versión actual. Antes de volver a editar, el visitante elige si carga esos datos o conserva su borrador. Si se pierde la respuesta de una escritura, **Verificar resultado** consulta el estado antes de permitir otro intento. Si el contacto ya no está disponible, el directorio se actualiza al cerrar el diálogo.
+
+Después de una operación confirmada se mantiene el filtro y se vuelve a consultar la página actual. Si dejó de existir, se muestra la última página disponible. Un fallo de actualización ofrece reintentar solo la consulta.

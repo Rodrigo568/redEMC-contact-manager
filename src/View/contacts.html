@@ -237,6 +237,89 @@
         </li>
     </template>
 
+
+    <template id="contact-menu-template">
+        <div class="contact-actions">
+            <button class="icon-action contact-actions-toggle" type="button" aria-haspopup="menu" aria-expanded="false" data-contact-menu>
+                <svg class="icon" aria-hidden="true" focusable="false"><use href="/assets/third-party/lucide/1.81.0/icons.svg#ellipsis"></use></svg>
+            </button>
+            <div class="contact-menu" role="menu" data-open="false" inert>
+                <button type="button" role="menuitem" tabindex="-1" data-contact-action="edit">
+                    <svg class="icon" aria-hidden="true" focusable="false"><use href="/assets/third-party/lucide/1.81.0/icons.svg#pencil"></use></svg>
+                    Editar contacto
+                </button>
+                <button type="button" role="menuitem" tabindex="-1" data-contact-action="delete" class="destructive-text">
+                    <svg class="icon" aria-hidden="true" focusable="false"><use href="/assets/third-party/lucide/1.81.0/icons.svg#trash-2"></use></svg>
+                    Eliminar contacto
+                </button>
+            </div>
+        </div>
+    </template>
+
+    <template id="contact-management-template">
+        <dialog class="contact-dialog" aria-labelledby="management-title"
+            aria-describedby="management-description management-contact-name">
+            <form method="dialog" novalidate>
+                <header class="contact-dialog-heading">
+                    <h2 id="management-title"></h2>
+                    <p id="management-description"></p>
+                </header>
+                <p class="dialog-status" role="status" data-management-status></p>
+                <div class="visually-hidden" role="alert" data-management-alert></div>
+                <div class="feedback feedback-warning" data-management-error hidden>
+                    <svg class="icon" aria-hidden="true" focusable="false"><use href="/assets/third-party/lucide/1.81.0/icons.svg#triangle-alert"></use></svg>
+                    <div class="feedback-content">
+                        <p data-management-message></p>
+                        <p class="request-reference" data-management-reference hidden></p>
+                        <button class="secondary-action" type="button" data-management-review hidden></button>
+                    </div>
+                </div>
+                <section class="version-review" aria-labelledby="current-contact-title" data-version-review hidden>
+                    <h3 id="current-contact-title">Versión actual</h3>
+                    <dl>
+                        <div><dt>Nombre</dt><dd data-current-name></dd></div>
+                        <div><dt>Email</dt><dd data-current-email></dd></div>
+                        <div><dt>Celular</dt><dd data-current-phone></dd></div>
+                    </dl>
+                    <div class="version-actions">
+                        <button class="secondary-action" type="button" data-use-current>Cargar estos datos</button>
+                        <button class="secondary-action" type="button" data-keep-draft>Conservar mi borrador</button>
+                    </div>
+                </section>
+                <fieldset class="contact-fields" data-management-fields hidden disabled>
+                    <legend class="visually-hidden">Datos del contacto</legend>
+                    <p class="required-note">Los campos con asterisco (<span class="required-mark">*</span>) son obligatorios.</p>
+                        <div class="contact-field">
+                            <label for="edit-name">Nombre <span class="required-mark" aria-hidden="true">*</span></label>
+                            <input class="form-control" id="edit-name" name="name" type="text" required
+                                autocomplete="name" placeholder="Ej. Rodrigo Doldan">
+                            <p class="field-error" id="edit-name-error" hidden></p>
+                        </div>
+                        <div class="contact-field">
+                            <label for="edit-email">Email <span class="required-mark" aria-hidden="true">*</span></label>
+                            <input class="form-control" id="edit-email" name="email" type="text" required
+                                inputmode="email" autocomplete="email" autocapitalize="none" spellcheck="false"
+                                placeholder="Ej. rodrigo@mail.com">
+                            <p class="field-error" id="edit-email-error" hidden></p>
+                        </div>
+                        <div class="contact-field">
+                            <label for="edit-phone">Celular <span class="optional-label">(opcional)</span></label>
+                            <input class="form-control" id="edit-phone" name="phone" type="tel"
+                                inputmode="numeric" autocomplete="tel-national" placeholder="Ej. 091234567"
+                                aria-describedby="edit-phone-hint">
+                            <p class="field-hint" id="edit-phone-hint">Nueve dígitos, empezando por 09.</p>
+                            <p class="field-error" id="edit-phone-error" hidden></p>
+                        </div>
+                </fieldset>
+                <p class="delete-contact-name" id="management-contact-name" data-delete-contact hidden></p>
+                <footer class="contact-dialog-actions">
+                    <button class="secondary-action" type="button" data-management-cancel autofocus>Cancelar</button>
+                    <button class="primary-action" type="submit" data-management-submit disabled></button>
+                </footer>
+            </form>
+        </dialog>
+    </template>
+
     <template id="directory-skeleton-template">
         <div class="contact-row skeleton-row">
             <div class="contact-identity">
