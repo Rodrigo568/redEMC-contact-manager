@@ -36,7 +36,7 @@ Búsqueda de contactos
 
 La consulta compara el término completo como una secuencia parcial en cada campo, sin distinguir mayúsculas. En el nombre ignora acentos y permite que `Pena` encuentre `Peña`. `%`, `_`, `!` y la barra inversa se interpretan literalmente. Cada contacto cuenta una sola vez aunque coincida en varios campos. Se conservan el orden y el tamaño de página del listado, y los metadatos describen el conjunto filtrado. Sin coincidencias, el total y el número de páginas son cero.
 
-La búsqueda está disponible en la API. La integración del campo en el directorio, el debounce y el descarte de respuestas obsoletas corresponden a la siguiente etapa.
+La interfaz aplica la misma normalización y consulta mediante AJAX 300 ms después de la última edición del término. Los cambios de filtro reinician la paginación, cancelan las consultas anteriores y descartan sus respuestas. Limpiar el campo restaura de inmediato el listado general. El filtro fallido se conserva para el reintento.
 
 ## Mejoras propuestas
 

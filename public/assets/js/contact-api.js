@@ -7,8 +7,9 @@ const maxContactId = 4294967295;
 /** @typedef {{id: number, name: string, email: string, phone: ?string, created_at: string}} Contact */
 /** @typedef {{page: number, pageSize: number, total: number, totalPages: number}} Pagination */
 
-export function listContacts(page) {
-    return $.ajax({ url: endpoint, method: 'GET', data: { page }, dataType: 'json', jsonp: false, timeout: 15000 });
+export function listContacts(page, search = '') {
+    const data = search === '' ? { page } : { page, search };
+    return $.ajax({ url: endpoint, method: 'GET', data, dataType: 'json', jsonp: false, timeout: 15000 });
 }
 
 /** @param {{name: string, email: string, phone: ?string}} contact */

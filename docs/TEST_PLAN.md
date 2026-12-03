@@ -21,7 +21,7 @@ Búsqueda de contactos
 - Integración MySQL: coincidencias por cada campo, insensibilidad a mayúsculas, acentos y ñ en el nombre, `NULL`, escape de comodines, recuento sin duplicados e inserción entre el conteo y la lectura de la página.
 - API: orden, páginas de ocho resultados filtrados, página fuera de rango, cero coincidencias, compatibilidad sin filtro, validación antes de conectar, Request IDs, cabeceras, y exclusión de términos de los logs.
 - Revisión de consultas: `EXPLAIN ANALYZE` para el conteo y la página con datos ficticios. La evaluación exhaustiva de rendimiento queda para una etapa posterior.
-- Interfaz: la matriz Playwright existente se ejecuta como regresión. El debounce, la limpieza, la paginación filtrada y la recuperación se comprobarán manualmente al integrar la búsqueda en el navegador.
+- Interfaz: las pruebas unitarias de JavaScript cubren la normalización, el límite Unicode y el temporizador de confirmaciones. La matriz Playwright existente se ejecuta como regresión. El debounce, la limpieza, la paginación filtrada, la recuperación y el cierre de la confirmación se verifican en el navegador contra el entorno aislado.
 
 En la revisión local con MySQL 8.4.13 y 10.000 contactos ficticios, el conteo y el listado filtrado recorrieron la tabla completa. En una consulta amplia con `OFFSET 8000`, el ordenamiento entregó 8.008 filas a `LIMIT/OFFSET`, que devolvió ocho. La aplicación omite el `SELECT` paginado cuando el conteo es cero o la página queda fuera de rango.
 

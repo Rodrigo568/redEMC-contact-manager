@@ -39,6 +39,8 @@ Validación de contactos
 
 El controlador valida primero `page` y entrega la query original a `ContactSearchValidator` para detectar repeticiones y codificaciones inválidas antes de que se pierdan al interpretar los parámetros. El validador devuelve el término normalizado o `null`. `ContactService` lo pasa al repositorio. Un rechazo de la entrada se resuelve antes de invocar la fábrica de PDO.
 
+En el navegador, `contact-search.js` valida y normaliza el término, `contact-api.js` envía la consulta AJAX y `contacts.js` coordina el filtro, la página y el renderizado. La vista invalida la consulta anterior desde que cambia el término. `confirmation.js` controla el plazo, la pausa y el cierre de las confirmaciones en el formulario.
+
 Base HTTP
 ---------
 

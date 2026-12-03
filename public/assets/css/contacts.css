@@ -270,7 +270,7 @@ body {
     font-weight: 600;
 }
 
-.contact-field .form-control {
+:is(.contact-field, .search-control) .form-control {
     min-height: var(--control-size);
     padding: .625rem .75rem;
     border: 1px solid var(--field-border);
@@ -280,19 +280,19 @@ body {
     transition: border-color var(--transition);
 }
 
-.contact-field .form-control::placeholder {
+:is(.contact-field, .search-control) .form-control::placeholder {
     color: var(--text-muted);
     opacity: 1;
 }
 
-.contact-field .form-control:focus {
+:is(.contact-field, .search-control) .form-control:focus {
     border-color: var(--focus);
     box-shadow: none;
     outline: 2px solid var(--focus);
     outline-offset: 2px;
 }
 
-.contact-field .form-control[aria-invalid="true"] {
+:is(.contact-field, .search-control) .form-control[aria-invalid="true"] {
     border-color: var(--error);
 }
 
@@ -391,6 +391,78 @@ body {
 .directory-count {
     grid-column: 2 / -1;
     justify-self: end;
+}
+
+.directory-search {
+    grid-column: 1 / -1;
+    width: min(100%, 28rem);
+}
+
+.search-control {
+    position: relative;
+}
+
+.search-control .form-control {
+    padding-inline-start: 2.375rem;
+}
+
+.search-control:has(.icon-action:not([hidden])) .form-control {
+    padding-inline-end: 2.5rem;
+}
+
+.search-control .form-control::placeholder {
+    font-size: .875rem;
+}
+
+.search-control input::-webkit-search-cancel-button {
+    display: none;
+}
+
+.search-icon {
+    position: absolute;
+    inset-block-start: 50%;
+    inset-inline-start: .75rem;
+    width: 1rem;
+    height: 1rem;
+    color: var(--text-muted);
+    transform: translateY(-50%);
+    pointer-events: none;
+}
+
+.icon-action {
+    display: grid;
+    flex: none;
+    width: 2rem;
+    height: 2rem;
+    padding: 0;
+    place-items: center;
+    border: 0;
+    border-radius: var(--control-radius);
+    background: transparent;
+    color: inherit;
+    transition: background-color var(--transition);
+}
+
+.icon-action:hover {
+    background: color-mix(in srgb, currentColor 10%, transparent);
+}
+
+.icon-action:focus-visible {
+    outline-offset: 0;
+}
+
+.icon-action .icon {
+    width: 1rem;
+    height: 1rem;
+    margin: 0;
+}
+
+.search-control .icon-action {
+    position: absolute;
+    inset-block-start: 50%;
+    inset-inline-end: .3125rem;
+    color: var(--text-muted);
+    transform: translateY(-50%);
 }
 
 .directory-column-label {
@@ -650,6 +722,48 @@ body {
     background: var(--success-soft);
 }
 
+.confirmation {
+    --confirmation-duration: 280ms;
+    --confirmation-collapse-delay: 60ms;
+    --confirmation-easing: cubic-bezier(.4, 0, .2, 1);
+    --confirmation-transition: var(--confirmation-duration) var(--confirmation-easing);
+
+    display: grid;
+    grid-template-rows: 0fr;
+    opacity: 0;
+    visibility: hidden;
+    transform: translateY(-.25rem);
+    transition: grid-template-rows calc(var(--confirmation-duration) - var(--confirmation-collapse-delay))
+            var(--confirmation-easing) var(--confirmation-collapse-delay),
+        opacity var(--confirmation-transition),
+        transform var(--confirmation-transition),
+        visibility 0s linear var(--confirmation-duration);
+}
+
+.confirmation[data-open="true"] {
+    grid-template-rows: 1fr;
+    opacity: 1;
+    visibility: visible;
+    transform: none;
+    transition-delay: 0s;
+}
+
+.confirmation-inner {
+    min-height: 0;
+    overflow: clip;
+}
+
+.confirmation .feedback {
+    position: relative;
+    padding-inline-end: 3rem;
+}
+
+.confirmation .icon-action {
+    position: absolute;
+    inset-block-start: .375rem;
+    inset-inline-end: .375rem;
+}
+
 .feedback-warning {
     color: var(--warning);
     background: var(--warning-soft);
@@ -724,6 +838,10 @@ body {
         padding-inline-start: clamp(1.5rem, 3.4vw, 3rem);
         border-inline-start: 1px solid var(--divider);
     }
+
+    .directory-search {
+        width: 100%;
+    }
 }
 
 @media (max-width: 991.98px) {
@@ -753,6 +871,9 @@ body {
     .theme-toggle .theme-chevron,
     .theme-option,
     .contact-field .form-control,
+    .search-control .form-control,
+    .icon-action,
+    .confirmation,
     .primary-action,
     .secondary-action,
     .page-button {
