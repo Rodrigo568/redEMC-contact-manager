@@ -83,3 +83,52 @@ jobs:
       - name: Cleanup
         if: always()
         run: docker compose -f compose.test.yaml --profile api down --volumes
+
+  validation-parity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: '24'
+      - name: Compare JavaScript and PHP validation
+        run: npm --prefix tests/Frontend run test:parity
+
+  frontend-e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+    defaults:
+      run:
+        working-directory: tests/Frontend
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: tests/Frontend/package-lock.json
+      - name: Install test dependencies
+        run: npm ci
+      - name: Install browser and system dependencies
+        run: npm exec -- playwright install --with-deps "${{ matrix.browser }}"
+      - name: Run desktop and mobile tests against isolated Apache and MySQL
+        run: npm run test:e2e -- --project="${{ matrix.browser }}" --project="${{ matrix.browser }}-mobile"
+      - name: Upload failure traces, screenshots and logs
+        if: failure()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: frontend-e2e-${{ matrix.browser }}
+          path: |
+            tests/Frontend/test-results/
+            tests/Frontend/playwright-report/
+          retention-days: 7
+          if-no-files-found: ignore

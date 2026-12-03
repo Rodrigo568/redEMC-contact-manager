@@ -3,6 +3,9 @@
 !.env.example
 /vendor/
 /node_modules/
+/tests/Frontend/node_modules/
+/tests/Frontend/playwright-report/
+/tests/Frontend/test-results/
 /.phpunit.cache/
 /test-results/
 /playwright-report/

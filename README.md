@@ -214,6 +214,28 @@ La suite de la API pasa por Apache y PHP reales, y comprueba las filas en MySQL.
 
 Con PHP 8.4.28, PHPUnit 13.4.8 y MySQL 8.4.13, la suite de la API completó 29 pruebas y 1199 aserciones. Las cuatro suites completaron 130 pruebas y 1661 aserciones.
 
+Pruebas del frontend en macOS
+-----------------------------
+
+Con Node.js 24 LTS y Docker Desktop iniciado, ejecutá estos comandos desde la raíz del repositorio.
+
+```sh
+npm --prefix tests/Frontend ci
+npm --prefix tests/Frontend exec -- playwright install chromium firefox webkit
+npm --prefix tests/Frontend run test:parity
+npm --prefix tests/Frontend run test:e2e
+```
+
+Las pruebas de paridad comparan los validadores reales de JavaScript y PHP en 70 casos. Playwright corre en el host. El comando E2E levanta un proyecto Compose propio con Apache en `127.0.0.1:18084` y MySQL en memoria, aplica el esquema al iniciar y retira el entorno al terminar. Si el puerto está ocupado, elegí otro con `CONTACT_E2E_PORT`. Para ejecutar un solo navegador con ambos tamaños, pasá sus dos proyectos.
+
+```sh
+CONTACT_E2E_PORT=18086 npm --prefix tests/Frontend run test:e2e -- --project=webkit --project=webkit-mobile
+```
+
+Ante un fallo, revisá las trazas y capturas en `tests/Frontend/test-results/` y los logs del entorno en `compose.log` dentro del mismo directorio. Playwright genera el informe HTML en `tests/Frontend/playwright-report/`. En GitHub Actions se adjuntan esos archivos cuando falla el trabajo del navegador.
+
+Playwright se fija en `1.64.1` por un cierre del proceso de Firefox al ejecutar axe con el navegador incluido en `1.65.x`. El comando usa un directorio temporal para los datos del navegador en macOS. [Incidencia de Playwright](https://github.com/microsoft/playwright/issues/44135)
+
 Verificación local del repositorio
 ----------------------------------
 

@@ -33,6 +33,7 @@ const rowTemplate = document.getElementById('contact-row-template');
 
 const formatDate = new Intl.DateTimeFormat('es-UY', { dateStyle: 'medium', timeZone: 'America/Montevideo' });
 const formatNumber = new Intl.NumberFormat('es-UY');
+const stackedRows = window.matchMedia('(max-width: 767.98px)');
 let saving = false;
 let pageRequest = null;
 let pageGeneration = 0;
@@ -66,18 +67,25 @@ function setFieldError(name, message) {
     }
 }
 
-function showFieldErrors(errors, submittedValues) {
+function showFieldErrors(errors, submittedValues, focusAtSubmit) {
     let firstInvalid;
     for (const name of Object.keys(fields)) {
         const message = Object.hasOwn(errors, name) && typeof errors[name] === 'string' && errors[name].trim();
         setFieldError(name, message || null);
         if (message) {
             if (submittedValues) rejectedValues.set(name, submittedValues[name]);
-            firstInvalid ??= fields[name];
+            firstInvalid ??= { field: fields[name], message };
         }
     }
-    firstInvalid?.focus();
-    return Boolean(firstInvalid);
+    if (!firstInvalid) return false;
+
+    const active = document.activeElement;
+    if (!submittedValues || form.contains(active) || active === focusAtSubmit) {
+        firstInvalid.field.focus();
+    } else {
+        formAlert.textContent = `No se pudo registrar el contacto. ${firstInvalid.message}`;
+    }
+    return true;
 }
 
 function recheckField(field, updateMessage) {
@@ -133,7 +141,7 @@ function confirmSave(contact) {
     loadPage(1);
 }
 
-function handleSaveFailure(xhr, values) {
+function handleSaveFailure(xhr, values, focusAtSubmit) {
     const status = xhr.status;
     if (status === 201) {
         confirmSave();
@@ -141,7 +149,7 @@ function handleSaveFailure(xhr, values) {
     }
 
     const errors = xhr.responseJSON?.errors;
-    if ((status === 409 || status === 422) && errors && showFieldErrors(errors, values)) return;
+    if ((status === 409 || status === 422) && errors && showFieldErrors(errors, values, focusAtSubmit)) return;
 
     if ([400, 403, 409, 413, 415, 422].includes(status)) {
         const message = status === 403
@@ -165,14 +173,15 @@ function submitContact(event) {
 
     formFailure.hidden = true;
     formAlert.textContent = '';
+    const focusAtSubmit = document.activeElement;
     setSaving(true);
     createContact(values)
+        .always(() => setSaving(false))
         .done((contact, _status, xhr) => {
             if (xhr.status === 201) confirmSave(contact);
-            else handleSaveFailure(xhr, values);
+            else handleSaveFailure(xhr, values, focusAtSubmit);
         })
-        .fail((xhr) => handleSaveFailure(xhr, values))
-        .always(() => setSaving(false));
+        .fail((xhr) => handleSaveFailure(xhr, values, focusAtSubmit));
 }
 
 function makeContactRow(contact, highlightId) {
@@ -239,9 +248,10 @@ function renderPagination(page, totalPages) {
 }
 
 /** @param {{data: import('./contact-api.js').Contact[], pagination: import('./contact-api.js').Pagination}} result */
-function renderDirectory({ data, pagination }) {
+function renderDirectory({ data, pagination }, navigationFocus) {
     const { page, pageSize, total, totalPages } = pagination;
     const hadRetryFocus = document.activeElement === retryButton;
+    const revealNewPage = stackedRows.matches && document.activeElement === navigationFocus;
     const start = (page - 1) * pageSize + 1;
     const end = start + data.length - 1;
 
@@ -255,7 +265,7 @@ function renderDirectory({ data, pagination }) {
     list.replaceChildren(...data.map((contact) => makeContactRow(contact, newContactId)));
     renderPagination(page, totalPages);
     footer.hidden = data.length === 0;
-    if (hadRetryFocus) heading.focus();
+    if (hadRetryFocus || revealNewPage) heading.focus();
 
     refreshAfterSave = false;
     if (page === 1) newContactId = null;
@@ -265,19 +275,26 @@ function renderDirectory({ data, pagination }) {
         : 'Todavía no hay contactos.';
 }
 
-function showDirectoryFailure(page, xhr) {
-    failedPage = page;
+function showDirectoryFailure(page, xhr, navigationFocus, retryPage = page) {
+    failedPage = retryPage;
     directoryFailure.hidden = false;
-    const message = refreshAfterSave
-        ? 'El contacto se guardó. No pudimos actualizar el directorio.'
-        : 'No pudimos cargar los contactos. Volvé a intentarlo.';
+    let message = 'No pudimos cargar los contactos. Volvé a intentarlo.';
+    if (refreshAfterSave) {
+        message = 'El contacto se guardó. No pudimos actualizar el directorio.';
+    } else if (!list.hidden && page !== displayedPage) {
+        message = `No pudimos cargar la página ${page}. Seguís viendo la página ${displayedPage}.`;
+    }
     directoryFailure.querySelector('[data-directory-error]').textContent = message;
     directoryAlert.textContent = message;
     showReference(directoryFailure.querySelector('[data-directory-request-id]'), getRequestId(xhr));
     directoryStatus.textContent = '';
+    if (document.activeElement === navigationFocus) {
+        retryButton.focus({ preventScroll: true });
+        directoryFailure.scrollIntoView({ block: 'nearest' });
+    }
 }
 
-function loadPage(page, corrected = false) {
+function loadPage(page, { navigationFocus = null, corrected = false } = {}) {
     const generation = ++pageGeneration;
     pageRequest?.abort();
     content.setAttribute('aria-busy', 'true');
@@ -294,19 +311,19 @@ function loadPage(page, corrected = false) {
 
             const result = readDirectoryPage(response, page);
             if (xhr.status !== 200 || !result) {
-                showDirectoryFailure(page, xhr);
+                showDirectoryFailure(page, xhr, navigationFocus);
                 return;
             }
             const last = result.pagination.totalPages;
             if (last > 0 && page > last) {
-                if (corrected) showDirectoryFailure(1, xhr);
-                else loadPage(last, true);
+                if (corrected) showDirectoryFailure(page, xhr, navigationFocus, 1);
+                else loadPage(last, { navigationFocus, corrected: true });
                 return;
             }
-            renderDirectory(result);
+            renderDirectory(result, navigationFocus);
         })
         .fail((xhr, status) => {
-            if (generation === pageGeneration && status !== 'abort') showDirectoryFailure(page, xhr);
+            if (generation === pageGeneration && status !== 'abort') showDirectoryFailure(page, xhr, navigationFocus);
         })
         .always(() => {
             if (generation !== pageGeneration) return;
@@ -315,6 +332,10 @@ function loadPage(page, corrected = false) {
             retryButton.removeAttribute('aria-disabled');
             skeleton.hidden = true;
         });
+}
+
+function navigateToPage(page) {
+    loadPage(page, { navigationFocus: document.activeElement });
 }
 
 for (const field of Object.values(fields)) {
@@ -335,14 +356,14 @@ retryButton.addEventListener('click', () => {
     if (retryButton.getAttribute('aria-disabled') !== 'true') loadPage(failedPage);
 });
 previousButton.addEventListener('click', () => {
-    if (previousButton.getAttribute('aria-disabled') !== 'true') loadPage(displayedPage - 1);
+    if (previousButton.getAttribute('aria-disabled') !== 'true') navigateToPage(displayedPage - 1);
 });
 nextButton.addEventListener('click', () => {
-    if (nextButton.getAttribute('aria-disabled') !== 'true') loadPage(displayedPage + 1);
+    if (nextButton.getAttribute('aria-disabled') !== 'true') navigateToPage(displayedPage + 1);
 });
 pageNumbers.addEventListener('click', (event) => {
     const target = event.target.closest('[data-page]');
-    if (target && Number(target.dataset.page) !== displayedPage) loadPage(Number(target.dataset.page));
+    if (target && Number(target.dataset.page) !== displayedPage) navigateToPage(Number(target.dataset.page));
 });
 
 const skeletonRow = document.getElementById('directory-skeleton-template');
