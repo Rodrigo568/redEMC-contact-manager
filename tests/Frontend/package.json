@@ -1,0 +1,19 @@
+{
+  "name": "contact-manager-frontend-tests",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "24.x"
+  },
+  "scripts": {
+    "test:e2e": "bash run-e2e.sh",
+    "test:parity": "node --test parity.test.mjs"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@playwright/test": "1.64.1"
+  },
+  "overrides": {
+    "playwright-core": "1.64.1"
+  }
+}

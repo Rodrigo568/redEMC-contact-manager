@@ -1,18 +1,21 @@
 name: redemc-contact-manager-test
 
-x-api-app: &api-app
-  profiles: [api]
+x-test-app: &test-app
   build:
     context: .
     target: production
   networks: [integration]
-  volumes:
-    - api-test-logs:/api-test-logs
   healthcheck:
     test: [CMD, php, -r, "exit(@file_get_contents('http://127.0.0.1:8080/') === false ? 1 : 0);"]
     interval: 2s
     timeout: 3s
     retries: 30
+
+x-api-app: &api-app
+  <<: *test-app
+  profiles: [api]
+  volumes:
+    - api-test-logs:/api-test-logs
 
 services:
   mysql-test:
@@ -90,9 +93,33 @@ services:
       - api-test-logs:/api-test-logs:ro
     command: ["composer", "test:api"]
 
+  ui-app:
+    <<: *test-app
+    profiles: [e2e]
+    networks: [integration, frontend]
+    ports:
+      - "127.0.0.1:${CONTACT_E2E_PORT:-18084}:8080"
+    environment:
+      <<: *test-db
+      APP_ALLOWED_ORIGINS: "http://127.0.0.1:${CONTACT_E2E_PORT:-18084}"
+    depends_on:
+      mysql-test:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD, php, -r, "exit(@file_get_contents('http://127.0.0.1:8080/health') === false ? 1 : 0);"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  ui-fixtures:
+    <<: *php-tests
+    profiles: [e2e]
+    command: ["sleep", "infinity"]
+
 networks:
   integration:
     internal: true
+  frontend: {}
 
 volumes:
   api-test-logs:

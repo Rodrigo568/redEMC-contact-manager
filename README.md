@@ -3,7 +3,22 @@ Contact Manager
 
 Prueba técnica de desarrollo web. Aplicación para registrar y consultar contactos, utilizando PHP, MySQL, HTML, CSS, Bootstrap y jQuery.
 
-El proyecto está en desarrollo y ya dispone del esquema, la base HTTP y los endpoints de registro y consulta de contactos. Las funcionalidades y verificaciones previstas se encuentran en `docs/`.
+La interfaz registra y consulta contactos mediante jQuery y AJAX. El directorio muestra hasta ocho contactos por página, del más reciente al más antiguo.
+
+Interfaz de contactos en local
+------------------------------
+
+Desde la raíz del repositorio, iniciá Apache y MySQL con Docker Compose. El esquema se aplica de forma automática cuando se inicializa un volumen nuevo.
+
+```sh
+docker compose up -d --build --wait
+```
+
+En la interfaz local, registrá un contacto con datos ficticios y recargá para comprobar la persistencia. El menú **Tema** recuerda la elección en el navegador. Si configuraste `PORT` o `APP_ALLOWED_ORIGINS`, abrí la aplicación desde un origen permitido. [Interfaz local en el puerto 8080](http://127.0.0.1:8080/)
+
+Para revisar la recuperación, usá la pestaña Network del navegador y bloqueá temporalmente `*/api/contacts?page=*` mientras registrás un contacto. Después del `201`, quitá el bloqueo y usá **Reintentar** en el directorio. En Network se puede comprobar que se repite el GET de la primera página. Para ejecutar esta comprobación con una base descartable, usá el entorno descrito en **Comprobación manual de la API de contactos**.
+
+Los recursos de terceros se sirven desde el mismo origen. Las versiones, distribuciones y licencias figuran en `public/assets/third-party/README.md`.
 
 Esquema local de contactos
 --------------------------
@@ -171,7 +186,7 @@ Desde la raíz del repositorio, ejecuta la suite PHPUnit de la base HTTP. Usa la
 docker compose -f compose.test.yaml run --build --rm --no-deps -T tests composer test:http
 ```
 
-La suite HTTP completó 14 pruebas y 291 aserciones con PHP 8.4.28 y PHPUnit 13.4.8.
+La suite HTTP completó 14 pruebas y 301 aserciones con PHP 8.4.28 y PHPUnit 13.4.8.
 
 Para la suite de persistencia, el servicio `tests` invoca `composer test:integration` y su código de salida indica el resultado.
 
@@ -197,7 +212,29 @@ La suite de la API pasa por Apache y PHP reales, y comprueba las filas en MySQL.
 )
 ```
 
-Con PHP 8.4.28, PHPUnit 13.4.8 y MySQL 8.4.13, la suite de la API completó 29 pruebas y 1199 aserciones. Las cuatro suites completaron 130 pruebas y 1651 aserciones en una ejecución conjunta en orden aleatorio.
+Con PHP 8.4.28, PHPUnit 13.4.8 y MySQL 8.4.13, la suite de la API completó 29 pruebas y 1199 aserciones. Las cuatro suites completaron 130 pruebas y 1661 aserciones.
+
+Pruebas del frontend en macOS
+-----------------------------
+
+Con Node.js 24 LTS y Docker Desktop iniciado, ejecutá estos comandos desde la raíz del repositorio.
+
+```sh
+npm --prefix tests/Frontend ci
+npm --prefix tests/Frontend exec -- playwright install chromium firefox webkit
+npm --prefix tests/Frontend run test:parity
+npm --prefix tests/Frontend run test:e2e
+```
+
+Las pruebas de paridad comparan los validadores reales de JavaScript y PHP en 70 casos. Playwright corre en el host. El comando E2E levanta un proyecto Compose propio con Apache en `127.0.0.1:18084` y MySQL en memoria, aplica el esquema al iniciar y retira el entorno al terminar. Si el puerto está ocupado, elegí otro con `CONTACT_E2E_PORT`. Para ejecutar un solo navegador con ambos tamaños, pasá sus dos proyectos.
+
+```sh
+CONTACT_E2E_PORT=18086 npm --prefix tests/Frontend run test:e2e -- --project=webkit --project=webkit-mobile
+```
+
+Ante un fallo, revisá las trazas y capturas en `tests/Frontend/test-results/` y los logs del entorno en `compose.log` dentro del mismo directorio. Playwright genera el informe HTML en `tests/Frontend/playwright-report/`. En GitHub Actions se adjuntan esos archivos cuando falla el trabajo del navegador.
+
+Playwright se fija en `1.64.1` por un cierre del proceso de Firefox al ejecutar axe con el navegador incluido en `1.65.x`. El comando usa un directorio temporal para los datos del navegador en macOS. [Incidencia de Playwright](https://github.com/microsoft/playwright/issues/44135)
 
 Verificación local del repositorio
 ----------------------------------

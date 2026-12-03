@@ -3,9 +3,9 @@
 .env
 .env.*
 vendor
-node_modules
+**/node_modules
 tests
 coverage
-playwright-report
-test-results
+**/playwright-report
+**/test-results
 DEVELOPMENT_JOURNAL.md

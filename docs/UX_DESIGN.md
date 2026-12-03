@@ -13,11 +13,17 @@ Aplicar las 10 heurísticas de Nielsen como criterios de diseño, no como declar
 | Flexibilidad y eficiencia          | Teclado, búsqueda, paginación y foco lógico; no forzar mouse.                                             |
 | Diseño estético y minimalista      | Jerarquía clara; formulario y listado protagonistas; sin decoración que compita.                          |
 | Reconocer/diagnosticar/recuperarse | Mensajes específicos y accionables; foco en primer error; diferenciar alta exitosa de fallo de recarga.   |
-| Ayuda y documentación              | Ayuda breve inline y aviso de datos ficticios; no manual innecesario.                                     |
+| Ayuda y documentación              | Indicaciones breves junto a los campos que las requieren.                                                |
 
 ## Layout propuesto
 
-Escritorio: encabezado breve, formulario a izquierda, listado a derecha; móvil: bloques verticales. Divs con listas/roles semánticos cuando corresponda, sin tabla HTML.
+En escritorio, el formulario ocupa un tercio y el directorio dos tercios. Un divisor separa ambas secciones sobre la misma superficie. A menos de 992 px, se apilan en orden de lectura. El directorio utiliza una lista semántica con iniciales, nombre y email agrupados, y separadores finos entre contactos. Desde 768 px, los encabezados Contacto, Celular y Fecha de alta se alinean con los datos, en texto secundario sobre la misma superficie. En pantallas más estrechas, el celular y la fecha se agrupan debajo de la identidad y se distinguen por su icono y etiqueta. Los nombres y correos largos pueden ocupar varias líneas.
+
+La vista usa Instrument Sans y Lucide. El azul destaca el foco. El tema claro se aplica por defecto. El menú de tema indica la opción activa y guarda la elección en `localStorage`. La opción **Usar sistema** sigue los cambios de `prefers-color-scheme`. El menú admite las flechas y se cierra con Escape, que devuelve el foco al botón. El efecto de cambio se omite con movimiento reducido. Los estados de error, aviso y confirmación tienen texto, icono o asociación con el campo y colores propios para cada tema.
+
+Nombre y email tienen el atributo `required`, una etiqueta visible con asterisco rojo y una leyenda junto a los campos. El celular se identifica como opcional y muestra un ejemplo del formato. La validación enfoca el primer campo con errores y asocia el mensaje con el input. Si llega un rechazo después de que el usuario movió el foco fuera del formulario, se anuncia el mensaje y se mantiene el foco actual. Al corregir un campo desaparece su error sin generar anuncios en cada pulsación. El botón **Registrar contacto** indica cuándo hay un alta en curso. El toast de confirmación se anuncia sin desplazar el foco.
+
+El directorio usa filas de carga en la consulta inicial y conserva la última página visible mientras se consulta otra. El pie muestra el rango real y, si hay más de una página, permite navegar con **Anterior**, **Siguiente** y un máximo de cinco números, reducido a tres en móvil. Al navegar desde el paginador en móvil, el foco pasa al encabezado para mostrar el inicio de la nueva página. Si falla esa navegación, el aviso indica la página solicitada y la que se sigue mostrando, y el foco pasa a **Reintentar**. Estos cambios de foco respetan una interacción iniciada en otra zona mientras se esperaba la respuesta. El alta confirmada vuelve a la primera página y destaca brevemente el contacto si está visible. Si falla esa consulta, **Reintentar** recupera el listado. Cuando el resultado del alta es incierto, **Consultar directorio** permite comprobarlo antes de volver a enviar.
 
 ## Evaluación antes de entrega
 
