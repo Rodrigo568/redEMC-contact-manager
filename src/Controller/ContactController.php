@@ -7,12 +7,14 @@ namespace App\Controller;
 use App\Exception\ContactValidationException;
 use App\Exception\DuplicateEmailException;
 use App\Exception\DuplicatePhoneException;
+use App\Exception\InvalidContactSearchException;
 use App\Http\ErrorCode;
 use App\Http\ErrorResponder;
 use App\Http\JsonResponder;
 use App\Http\RequestContext;
 use App\Model\Contact;
 use App\Service\ContactService;
+use App\Validator\ContactSearchValidator;
 use DateTimeZone;
 use JsonException;
 use LogicException;
@@ -30,6 +32,7 @@ final readonly class ContactController implements RequestHandlerInterface
     /** @param list<string> $allowedOrigins Serialized HTTP(S) origins, as sent by browsers. */
     public function __construct(
         private ContactService $contacts,
+        private ContactSearchValidator $searchValidator,
         private JsonResponder $json,
         private ErrorResponder $errors,
         private array $allowedOrigins,
@@ -59,7 +62,17 @@ final readonly class ContactController implements RequestHandlerInterface
             ]);
         }
 
-        $result = $this->contacts->paginate($page);
+        // La query original conserva repeticiones y secuencias que el parser de PHP puede normalizar.
+        $rawQuery = $request->getServerParams()['QUERY_STRING'] ?? $request->getUri()->getQuery();
+        try {
+            $search = $this->searchValidator->validate($rawQuery);
+        } catch (InvalidContactSearchException $exception) {
+            return $this->errors->respond(RequestContext::fromRequest($request), ErrorCode::InvalidSearch, [
+                'search' => $exception->error,
+            ]);
+        }
+
+        $result = $this->contacts->paginate($page, $search);
 
         return $this->json->respond(200, [
             'data' => array_map(self::serializeContact(...), $result['contacts']),

@@ -91,9 +91,25 @@ paths:
           in: query
           description: Entero decimal positivo, sin signo, espacios ni ceros iniciales. Se envía como valor escalar.
           schema: {type: integer, format: int64, minimum: 1, maximum: 9223372036854775807, default: 1}
+        - name: search
+          in: query
+          required: false
+          description: |
+            Un único texto UTF-8 para buscar una secuencia parcial en el nombre, email o celular
+            de todo el directorio. La consulta no distingue mayúsculas de minúsculas. Solo en el
+            nombre ignora acentos y permite que Pena encuentre Peña. Los caracteres especiales
+            de LIKE se tratan literalmente. Se recortan los espacios ASCII exteriores, se
+            conservan los interiores y se aplica NFC. El máximo es de 254 puntos de código
+            después de normalizar. La omisión o un término vacío después de recortar lista
+            todos los contactos. Se rechazan arrays, repeticiones, codificación inválida,
+            caracteres de control y separadores de línea o párrafo.
+          schema: {type: string}
+          example: Pena
       responses:
         '200':
-          description: Listado por fecha de creación e ID descendentes. Una página fuera de rango tiene datos vacíos y conserva los metadatos.
+          description: |
+            Listado por fecha de creación e ID descendentes. Con search, los metadatos describen
+            las coincidencias. Una página fuera de rango tiene datos vacíos y conserva los metadatos.
           headers: &contactHeaders
             X-Request-ID: {$ref: '#/components/headers/RequestId'}
             Cache-Control: {$ref: '#/components/headers/NoStore'}
@@ -123,11 +139,16 @@ paths:
                       totalPages: {type: integer, minimum: 0}
               example: {data: [], pagination: {page: 2, pageSize: 8, total: 1, totalPages: 1}}
         '400':
-          description: Página inválida. La validación del parámetro devuelve un mensaje en errors.page.
+          description: |
+            Parámetro de página o de búsqueda inválido. El mensaje por campo se incluye en
+            errors.page o errors.search. Si ambos son inválidos, se informa errors.page.
           headers: *contactHeaders
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/PageError'}
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/PageError'
+                  - $ref: '#/components/schemas/SearchError'
         '500':
           description: Error interno, incluida la imposibilidad de conectar a MySQL.
           headers: *contactHeaders
@@ -257,7 +278,7 @@ components:
         request_id: {$ref: '#/components/schemas/RequestId'}
         errors:
           type: object
-          description: Mensajes públicos por campo en errores de validación, conflictos de unicidad o paginación inválida.
+          description: Mensajes públicos por campo en errores de validación, conflictos de unicidad o parámetros de consulta inválidos.
           minProperties: 1
           additionalProperties: {type: string, minLength: 1}
     PageError:
@@ -270,6 +291,16 @@ components:
               additionalProperties: false
               properties:
                 page: {type: string}
+    SearchError:
+      allOf:
+        - $ref: '#/components/schemas/Error'
+        - required: [errors]
+          properties:
+            errors:
+              required: [search]
+              additionalProperties: false
+              properties:
+                search: {type: string}
     DuplicateContactError:
       allOf:
         - $ref: '#/components/schemas/Error'

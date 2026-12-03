@@ -10,6 +10,7 @@
 | Requerimiento funcional 04 | Validar teléfono    | Opcional. Si se informa, exactamente nueve dígitos ASCII, empezando por 09, sin espacios, guiones ni prefijo internacional. Debe ser único. Validar mediante regex. |
 | Requerimiento funcional 05 | Comunicar errores   | Identificar los campos y motivos de error; conservar los datos ingresados ante validaciones o duplicados.                                                           |
 | Requerimiento funcional 06 | Consultar contactos | Mostrar datos persistidos, con el nuevo registro primero sin recarga de página y hasta ocho registros visibles por página; paginación AJAX.                         |
+| Requerimiento funcional 07 | Buscar contactos    | Filtrar todo el directorio por coincidencia parcial en nombre, email o celular. Mostrar hasta ocho coincidencias por página y el total filtrado.                   |
 
 ## Requerimientos no funcionales
 
@@ -28,9 +29,17 @@
 - Al registrar, volver a la primera página y limpiar búsqueda activa, si existe, informando al usuario. Si falla la actualización del listado después de guardar, informar que el registro se creó y permitir reintentar la consulta sin repetir el POST.
 - Paginación fija de ocho registros. Página fuera de rango: lista vacía con metadatos; parámetros inválidos: error claro.
 
+Búsqueda de contactos
+---------------------
+
+`GET /api/contacts` acepta el parámetro opcional `search` como un único texto UTF-8. Recorta exclusivamente espacios ASCII exteriores (U+0020), conserva los espacios internos y normaliza a NFC. El límite es de 254 puntos de código después de normalizar. La omisión y el texto vacío o compuesto solo de espacios ASCII consultan el directorio completo. Los arrays, valores repetidos, codificación inválida, caracteres de control y separadores de línea o párrafo devuelven `400` con `errors.search`. Si `page` también es inválido, se devuelve primero `errors.page`.
+
+La consulta compara el término completo como una secuencia parcial en cada campo, sin distinguir mayúsculas. En el nombre ignora acentos y permite que `Pena` encuentre `Peña`. `%`, `_`, `!` y la barra inversa se interpretan literalmente. Cada contacto cuenta una sola vez aunque coincida en varios campos. Se conservan el orden y el tamaño de página del listado, y los metadatos describen el conjunto filtrado. Sin coincidencias, el total y el número de páginas son cero.
+
+La búsqueda está disponible en la API. La integración del campo en el directorio, el debounce y el descarte de respuestas obsoletas corresponden a la siguiente etapa.
+
 ## Mejoras propuestas
 
-- Búsqueda por nombre, email y teléfono, con debounce y control de respuestas obsoletas.
 - Estados de carga, error y vacío, confirmación de alta y accesibilidad.
 - Estadísticas básicas y tema claro/oscuro si el flujo obligatorio ya está verificado.
 - Testing automatizado, logging, CI y documentación de API.

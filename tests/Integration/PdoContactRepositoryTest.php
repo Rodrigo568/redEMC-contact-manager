@@ -201,21 +201,66 @@ final class PdoContactRepositoryTest extends TestCase
         $this->repository->paginate($page);
     }
 
-    public function testReadsTheCountAndPageFromTheSameSnapshotDuringAnInsert(): void
+    public function testSearchFindsEachFieldUsingItsCollationAndCountsAContactOnlyOnce(): void
+    {
+        $name = $this->repository->create('José Peña', 'first@example.invalid');
+        $email = $this->repository->create('Lucía', 'pena+tag@example.invalid', '091234567');
+        $multiple = $this->repository->create('Peña', 'pena@example.invalid');
+
+        foreach ([
+            ['JOSE', [$name->id]],
+            ['PENA', [$multiple->id, $email->id, $name->id]],
+            ['PEÑA', [$multiple->id, $name->id]],
+            ['NA+TAG', [$email->id]],
+            ['12345', [$email->id]],
+            ['SIN COINCIDENCIAS', []],
+        ] as [$search, $ids]) {
+            $result = $this->repository->paginate(1, $search);
+            self::assertSame($ids, self::contactIds($result['contacts']), $search);
+            self::assertSame(count($ids), $result['total'], $search);
+        }
+    }
+
+    public function testInterpretsLikeMetacharactersAsLiteralText(): void
+    {
+        $literal = $this->repository->create('Contacto', 'tag%_!suffix@example.invalid');
+        $this->repository->create('Contacto', 'tagabcxsuffix@example.invalid');
+
+        foreach (['%', '_', '!', '%_!', 'tag%_!s'] as $search) {
+            $result = $this->repository->paginate(1, $search);
+            self::assertSame([$literal->id], self::contactIds($result['contacts']), $search);
+            self::assertSame(1, $result['total'], $search);
+        }
+        $noMatch = $this->repository->paginate(1, '\\%');
+        self::assertSame(['contacts' => [], 'page' => 1, 'pageSize' => 8, 'total' => 0, 'totalPages' => 0], $noMatch);
+    }
+
+    #[DataProvider('snapshotSearches')]
+    public function testReadsTheCountAndPageFromTheSameSnapshotDuringAnInsert(?string $search): void
     {
         $contact = $this->repository->create('Stored contact', 'stored@example.invalid');
+        if ($search !== null) {
+            $this->repository->create('Different name', 'different@example.invalid');
+        }
         $this->connection->exec('SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED');
         $otherRepository = new PdoContactRepository(Connection::fromEnvironment());
         $insert = static fn () => $otherRepository->create('New contact', 'new@example.invalid');
         $this->connection->setAttribute(PDO::ATTR_STATEMENT_CLASS, [AfterCountStatement::class, [$insert]]);
 
-        $page = $this->repository->paginate(1);
+        $page = $this->repository->paginate(1, $search);
 
         self::assertSame(1, $page['total']);
         self::assertSame([$contact->id], self::contactIds($page['contacts']));
-        self::assertSame(2, $otherRepository->paginate(1)['total']);
+        self::assertSame(2, $otherRepository->paginate(1, $search)['total']);
         $session = $this->connection->query('SELECT @@session.transaction_isolation AS isolation_level')->fetch();
         self::assertSame(['isolation_level' => 'READ-COMMITTED'], $session);
+    }
+
+    /** @return iterable<string, array{?string}> */
+    public static function snapshotSearches(): iterable
+    {
+        yield 'unfiltered' => [null];
+        yield 'filtered' => ['contact'];
     }
 
     #[DataProvider('duplicateContacts')]

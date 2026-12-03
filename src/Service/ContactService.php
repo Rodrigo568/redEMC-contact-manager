@@ -47,8 +47,8 @@ final readonly class ContactService
      * @throws InvalidArgumentException If the page is less than 1.
      * @throws RuntimeException If the query fails.
      */
-    public function paginate(int $page): array
+    public function paginate(int $page, #[SensitiveParameter] ?string $search = null): array
     {
-        return $this->repository->paginate($page);
+        return $this->repository->paginate($page, $search);
     }
 }

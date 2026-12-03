@@ -162,10 +162,79 @@ final class ContactApiTest extends TestCase
             $insert->execute(['Contacto de prueba', "page$id@example.invalid", $date]);
         }
 
-        $this->assertPage(1, [1, 10, 9, 8, 7, 6, 5, 4]);
-        $this->assertPage(2, [3, 2, 11]);
-        $this->assertPage(3, []);
-        $this->assertPage(PHP_INT_MAX, []);
+        $this->assertPage(1, [1, 10, 9, 8, 7, 6, 5, 4], total: 11);
+        $this->assertPage(2, [3, 2, 11], total: 11);
+        $this->assertPage(3, [], total: 11);
+        $this->assertPage(PHP_INT_MAX, [], total: 11);
+    }
+
+    public function testFiltersTheEntireDirectoryBeforePaginatingAndCountsOnlyMatches(): void
+    {
+        $insert = $this->connection->prepare('INSERT INTO contacts (name, email, created_at) VALUES (?, ?, ?)');
+        for ($id = 1; $id <= 12; $id++) {
+            $date = match ($id) {
+                1 => '2025-03-03 00:00:00',
+                12 => '2025-03-01 00:00:00',
+                default => '2025-03-02 00:00:00',
+            };
+            $name = in_array($id, [2, 5], true) ? 'Sin coincidencia' : 'Contacto Peña';
+            $insert->execute([$name, "page$id@example.invalid", $date]);
+        }
+
+        $this->assertPage(1, [1, 11, 10, 9, 8, 7, 6, 4], total: 10, search: 'PENA');
+        $this->assertPage(2, [3, 12], total: 10, search: 'PENA');
+        $this->assertPage(3, [], total: 10, search: 'PENA');
+        $this->assertPage(PHP_INT_MAX, [], total: 10, search: 'PENA');
+        $this->assertPage(1, [], total: 0, search: 'Ningún resultado');
+    }
+
+    public function testSearchAcceptsNfcEquivalentsAndLiteralDataWithoutChangingContacts(): void
+    {
+        $matching = $this->post([
+            'name' => 'María  Peña',
+            'email' => 'test%_!+tag@example.invalid',
+            'phone' => '091234567',
+        ])['body'];
+        $this->post(['name' => 'María Peña', 'email' => 'testa@example.invalid']);
+
+        foreach ([" MARI\u{0301}A  PEN\u{0303}A ", 'T%_!+TAG', '12345'] as $search) {
+            $this->assertPage(1, [$matching['id']], total: 1, search: $search);
+        }
+        $this->assertPage(1, [], total: 0, search: "<b>' %_</b>");
+        $this->assertPage(1, [], total: 0, search: str_repeat('é', 254));
+        self::assertSame(2, $this->contactCount());
+    }
+
+    public function testReturnsTheOriginalListingForAnEmptySearch(): void
+    {
+        $this->post(self::FIXTURE);
+        $unfiltered = $this->request(200)['body'];
+
+        foreach (['?search=', '?search=%20++', '?ignored=x'] as $query) {
+            self::assertSame($unfiltered, $this->request(200, path: self::PATH . $query)['body']);
+        }
+    }
+
+    #[DataProvider('invalidSearches')]
+    public function testRejectsInvalidSearchesWithoutOpeningTheConnection(string $query): void
+    {
+        foreach ([self::ONLINE, self::OFFLINE] as $host) {
+            $response = $this->request(400, path: self::PATH . $query, host: $host);
+            self::assertSame('Parámetro de búsqueda inválido.', $response['body']['message']);
+            self::assertSame(['search'], array_keys($response['body']['errors']));
+        }
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function invalidSearches(): iterable
+    {
+        yield 'array' => ['?search%5B%5D=Ana'];
+        yield 'repeated scalar and encoded key' => ['?search=Ana&%73earch=Bea'];
+        yield 'array replaced with scalar' => ['?search%5B%5D=Ana&search=Bea'];
+        yield 'invalid URL encoding' => ['?search=Ana%QQ'];
+        yield 'invalid UTF-8' => ['?search=%C3%28'];
+        yield 'line break' => ['?search=Ana%0A'];
+        yield 'over limit after NFC' => ['?search=' . str_repeat('e%CC%81', 255)];
     }
 
     #[DataProvider('invalidPages')]
@@ -188,6 +257,7 @@ final class ContactApiTest extends TestCase
         yield 'decimal' => ['?page=1.5'];
         yield 'array' => ['?page%5B%5D=1'];
         yield 'integer overflow' => ['?page=' . PHP_INT_MAX . '0'];
+        yield 'page error precedes search error' => ['?page=0&search%5B%5D=Ana'];
     }
 
     public function testReturnsAllowForAnUnregisteredMethod(): void
@@ -204,14 +274,18 @@ final class ContactApiTest extends TestCase
 
         $fixture = ['name' => 'Persona Ficticia', 'email' => 'logs+fixture@example.invalid', 'phone' => '099543210'];
         $created = $this->post($fixture);
-        $query = 'private-query-fixture';
-        $listed = $this->request(200, path: self::PATH . '?search=' . $query, headers: [
+        $term = 'private-query+fixture';
+        $query = '?search=' . rawurlencode($term);
+        $listed = $this->request(200, path: self::PATH . $query, headers: [
             'Authorization: Bearer fixture-private-credential',
         ]);
+        $invalid = $this->request(400, path: self::PATH . $query . '&search=another-private-term');
+        self::assertStringNotContainsString($term, $invalid['body']['errors']['search']);
         $duplicate = $this->post($fixture, status: 409);
         $offlineGet = $this->request(500, host: self::OFFLINE);
+        $offlineSearch = $this->request(500, path: self::PATH . $query, host: self::OFFLINE);
         $offlinePost = $this->post($fixture, status: 500, host: self::OFFLINE);
-        foreach ([$offlineGet, $offlinePost] as $response) {
+        foreach ([$offlineGet, $offlineSearch, $offlinePost] as $response) {
             self::assertSame([
                 'message' => 'Ocurrió un error interno.',
                 'request_id' => $response['id'],
@@ -219,25 +293,33 @@ final class ContactApiTest extends TestCase
         }
         self::assertSame(1, $this->contactCount());
 
-        $secrets = [...array_values($fixture), $query, 'fixture-private-credential', self::CLIENT_ID, 'SQLSTATE'];
+        $secrets = [
+            ...array_values($fixture), $term, rawurlencode($term), 'another-private-term',
+            'fixture-private-credential', self::CLIENT_ID, 'SQLSTATE',
+        ];
         $this->assertLogs('online', [
             $created['id'] => ['POST', 201, null],
             $listed['id'] => ['GET', 200, null],
+            $invalid['id'] => ['GET', 400, 'invalid_search'],
             $duplicate['id'] => ['POST', 409, 'duplicate_contact'],
         ], $secrets);
         $this->assertLogs('offline', [
             $offlineGet['id'] => ['GET', 500, 'internal_error'],
+            $offlineSearch['id'] => ['GET', 500, 'internal_error'],
             $offlinePost['id'] => ['POST', 500, 'internal_error'],
         ], $secrets);
     }
 
     /** @param list<int> $ids */
-    private function assertPage(int $page, array $ids): void
+    private function assertPage(int $page, array $ids, int $total, ?string $search = null): void
     {
-        $body = $this->request(200, path: self::PATH . '?page=' . $page)['body'];
+        $query = http_build_query(['page' => $page, 'search' => $search], encoding_type: PHP_QUERY_RFC3986);
+        $body = $this->request(200, path: self::PATH . '?' . $query)['body'];
 
         self::assertSame($ids, array_column($body['data'], 'id'));
-        self::assertSame(['page' => $page, 'pageSize' => 8, 'total' => 11, 'totalPages' => 2], $body['pagination']);
+        self::assertSame([
+            'page' => $page, 'pageSize' => 8, 'total' => $total, 'totalPages' => (int) ceil($total / 8),
+        ], $body['pagination']);
     }
 
     private function contactCount(): int

@@ -146,6 +146,12 @@ YAML
     curl -si "$contacts?page=1"
     curl -si "$contacts?page=2"
 
+    # Coincidencia por nombre sin tilde, caracteres de LIKE literales y filtro inválido.
+    post_json '{"name":"José Peña","email":"demo%_+tag@example.invalid"}'
+    curl -siG --data-urlencode 'search=JOSE PENA' "$contacts"
+    curl -siG --data-urlencode 'search=%_+' "$contacts"
+    curl -si "$contacts?search=Jose&search=Pena"
+
     # Duplicados 409 por email y teléfono.
     post_json '{"name":"Otro contacto","email":"demo@example.invalid"}'
     post_json '{"name":"Otro contacto","email":"otro@example.invalid","phone":"091234567"}'

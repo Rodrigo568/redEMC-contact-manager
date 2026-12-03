@@ -25,6 +25,13 @@ Nombre y email tienen el atributo `required`, una etiqueta visible con asterisco
 
 El directorio usa filas de carga en la consulta inicial y conserva la última página visible mientras se consulta otra. El pie muestra el rango real y, si hay más de una página, permite navegar con **Anterior**, **Siguiente** y un máximo de cinco números, reducido a tres en móvil. Al navegar desde el paginador en móvil, el foco pasa al encabezado para mostrar el inicio de la nueva página. Si falla esa navegación, el aviso indica la página solicitada y la que se sigue mostrando, y el foco pasa a **Reintentar**. Estos cambios de foco respetan una interacción iniciada en otra zona mientras se esperaba la respuesta. El alta confirmada vuelve a la primera página y destaca brevemente el contacto si está visible. Si falla esa consulta, **Reintentar** recupera el listado. Cuando el resultado del alta es incierto, **Consultar directorio** permite comprobarlo antes de volver a enviar.
 
+Búsqueda en la próxima etapa de interfaz
+---------------------------------------
+
+El directorio tendrá un campo con etiqueta visible y un botón accesible para limpiar el término. Indicará cuando los resultados visibles correspondan a la consulta anterior, distinguirá la ausencia de coincidencias de un directorio vacío y conservará el término al ofrecer un reintento. El alta confirmada limpiará el filtro y lo informará junto a la confirmación.
+
+La confirmación conservará su ubicación y estética actuales. Se podrá cerrar con un botón accesible y desaparecerá automáticamente después de cinco segundos. Los errores seguirán visibles mientras sean relevantes. Si falla la recarga del directorio después de un alta confirmada, el aviso conservará la información de que el contacto se guardó y ofrecerá reintentar el listado.
+
 ## Evaluación antes de entrega
 
 Probar 320/390/768/1440 px, zoom 200%, navegación Tab/Shift+Tab/Enter, foco visible, labels asociados, aria-invalid y aria-describedby, contraste 4.5:1 texto normal y 3:1 texto grande, estados no dependientes de color, reduced-motion. Probar error múltiple, duplicado, cero registros, más de ocho, búsqueda sin resultado y red lenta. Ejecutar axe si disponible y revisar manualmente. Registrar hallazgo, severidad, solución y evidencia real; una evaluación propia no equivale a test con usuarios.

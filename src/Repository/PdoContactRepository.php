@@ -26,6 +26,8 @@ use Throwable;
 final class PdoContactRepository implements ContactRepository
 {
     private const int PAGE_SIZE = 8;
+    private const string SEARCH_FILTER = " WHERE name COLLATE utf8mb4_0900_ai_ci LIKE :name ESCAPE '!'"
+        . " OR email LIKE :email ESCAPE '!' OR phone LIKE :phone ESCAPE '!'";
 
     /** @param PDO|(Closure(): PDO) $pdo Conexión o fábrica que se invoca en la primera operación. */
     public function __construct(private PDO|Closure $pdo)
@@ -77,18 +79,26 @@ final class PdoContactRepository implements ContactRepository
         }
     }
 
-    public function paginate(int $page): array
+    public function paginate(int $page, #[SensitiveParameter] ?string $search = null): array
     {
         if ($page < 1) {
             throw new InvalidArgumentException('Page must be at least 1.');
+        }
+
+        $filter = '';
+        $parameters = [];
+        if ($search !== null) {
+            $filter = self::SEARCH_FILTER;
+            $pattern = '%' . strtr($search, ['!' => '!!', '%' => '!%', '_' => '!_']) . '%';
+            $parameters = ['name' => $pattern, 'email' => $pattern, 'phone' => $pattern];
         }
 
         $pdo = $this->connection();
         self::beginTransaction($pdo, readOnly: true);
 
         try {
-            $count = $pdo->prepare('SELECT COUNT(*) FROM contacts');
-            $count->execute();
+            $count = $pdo->prepare('SELECT COUNT(*) FROM contacts' . $filter);
+            $count->execute($parameters);
             $total = (int) $count->fetchColumn();
             $count->closeCursor();
 
@@ -99,9 +109,12 @@ final class PdoContactRepository implements ContactRepository
             if ($page <= $totalPages) {
                 $offset = ($page - 1) * self::PAGE_SIZE;
                 $select = $pdo->prepare(
-                    'SELECT id, name, email, phone, created_at FROM contacts
-                     ORDER BY created_at DESC, id DESC LIMIT :limit OFFSET :offset'
+                    'SELECT id, name, email, phone, created_at FROM contacts' . $filter
+                    . ' ORDER BY created_at DESC, id DESC LIMIT :limit OFFSET :offset'
                 );
+                foreach ($parameters as $parameter => $value) {
+                    $select->bindValue($parameter, $value, PDO::PARAM_STR);
+                }
                 $select->bindValue(':limit', self::PAGE_SIZE, PDO::PARAM_INT);
                 $select->bindValue(':offset', $offset, PDO::PARAM_INT);
                 $select->execute();

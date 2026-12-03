@@ -37,6 +37,8 @@ Validación de contactos
 
 `ContactService` recibe el contrato `ContactRepository` por constructor y solicita el alta una vez validado el DTO. También delega la paginación en el repositorio. La composición HTTP entrega una fábrica de PDO a `PdoContactRepository`, que la invoca en la primera operación de persistencia.
 
+El controlador valida primero `page` y entrega la query original a `ContactSearchValidator` para detectar repeticiones y codificaciones inválidas antes de que se pierdan al interpretar los parámetros. El validador devuelve el término normalizado o `null`. `ContactService` lo pasa al repositorio. Un rechazo de la entrada se resuelve antes de invocar la fábrica de PDO.
+
 Base HTTP
 ---------
 
@@ -63,6 +65,8 @@ El teléfono se guarda como texto para conservar el cero inicial y el índice ú
 
 El índice `idx_contacts_created_at_id` cubre el orden `created_at DESC, id DESC`. El repositorio lee el total y las filas de cada página en una transacción de solo lectura con aislamiento `REPEATABLE READ` de InnoDB para compartir una instantánea.
 
+Cuando se informa `search`, el conteo y la consulta paginada comparten el predicado y los parámetros. `PdoContactRepository` enlaza el patrón con marcadores distintos para nombre, email y celular. Usa `ESCAPE '!'` y escapa `!`, `%` y `_` en el término antes de agregar los comodines exteriores. Solo el predicado de `name` usa `COLLATE utf8mb4_0900_ai_ci`. La definición de columnas, las collations de email y celular y las restricciones de unicidad se mantienen.
+
 El modelo `Contact` es `readonly` y el repositorio usa `DateTimeImmutable` en UTC para hidratar la fecha de creación.
 
 ## Estándares y calidad
@@ -77,7 +81,7 @@ El modelo `Contact` es `readonly` y el repositorio usa `DateTimeImmutable` en UT
 
 MVC con Service y Repository en lugar de un framework completo: facilita probar reglas de negocio y persistencia de manera independiente, a cambio de más componentes. No implementar un framework HTTP propio completo.
 
-Paginación en servidor e índices antes de introducir caché: menor complejidad y sin invalidación externa. Medir antes de incorporar Redis. Búsqueda parcial y OFFSET tienen límites con grandes volúmenes.
+La búsqueda parcial con comodín inicial no permite un recorrido por rango en los índices de los campos de búsqueda. El optimizador puede elegir el índice de orden para recuperar una página, según el volumen y la selectividad. El conteo exacto y el uso de `OFFSET` tienen un costo que aumenta con el volumen y la profundidad de la página. Se conservan los índices actuales y se revisa el plan con datos ficticios antes de considerar optimizaciones.
 
 No exigir autenticación para evaluar la demo (suponemos que el usuario está authenticated y con la autorizacion pertinente...); prever extensión mediante middleware. Esto no convierte la demo pública en un sistema protegido para datos reales.
 
