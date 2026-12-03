@@ -8,34 +8,27 @@ use App\Exception\ContactValidationException;
 use App\Exception\DuplicateEmailException;
 use App\Exception\DuplicatePhoneException;
 use App\Exception\InvalidContactSearchException;
+use App\Http\ContactWriteRequest;
 use App\Http\ErrorCode;
 use App\Http\ErrorResponder;
 use App\Http\JsonResponder;
 use App\Http\RequestContext;
-use App\Model\Contact;
+use App\Model\ContactRepresentation;
 use App\Service\ContactService;
 use App\Validator\ContactSearchValidator;
-use DateTimeZone;
-use JsonException;
 use LogicException;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Server\RequestHandlerInterface;
-use stdClass;
 
 final readonly class ContactController implements RequestHandlerInterface
 {
-    private const int MAX_BODY_BYTES = 8192;
-    private const string JSON_CONTENT_TYPE = '~\A[ \t]*application/json[ \t]*'
-        . '(?:;[ \t]*charset[ \t]*=[ \t]*(?:utf-8|"utf-8")[ \t]*)?\z~i';
-
-    /** @param list<string> $allowedOrigins Serialized HTTP(S) origins, as sent by browsers. */
     public function __construct(
         private ContactService $contacts,
         private ContactSearchValidator $searchValidator,
         private JsonResponder $json,
         private ErrorResponder $errors,
-        private array $allowedOrigins,
+        private ContactWriteRequest $writeRequest,
     ) {
     }
 
@@ -75,7 +68,7 @@ final readonly class ContactController implements RequestHandlerInterface
         $result = $this->contacts->paginate($page, $search);
 
         return $this->json->respond(200, [
-            'data' => array_map(self::serializeContact(...), $result['contacts']),
+            'data' => array_map(ContactRepresentation::fields(...), $result['contacts']),
             'pagination' => [
                 'page' => $result['page'],
                 'pageSize' => $result['pageSize'],
@@ -88,78 +81,20 @@ final readonly class ContactController implements RequestHandlerInterface
     private function createContact(ServerRequestInterface $request): ResponseInterface
     {
         $context = RequestContext::fromRequest($request);
-        if (!$this->acceptsOrigin($request)) {
+        if (!$this->writeRequest->acceptsOrigin($request)) {
             return $this->errors->respond($context, ErrorCode::OriginNotAllowed);
         }
-        if (preg_match(self::JSON_CONTENT_TYPE, $request->getHeaderLine('Content-Type')) !== 1) {
-            return $this->errors->respond($context, ErrorCode::UnsupportedMediaType);
-        }
-
-        $length = $request->getHeaderLine('Content-Length');
-        if (preg_match('/\A[0-9]+\z/', $length) === 1 && (int) $length > self::MAX_BODY_BYTES) {
-            return $this->errors->respond($context, ErrorCode::ContentTooLarge);
-        }
-
-        $stream = $request->getBody();
-        $body = '';
-        while (!$stream->eof() && strlen($body) <= self::MAX_BODY_BYTES) {
-            $chunk = $stream->read(self::MAX_BODY_BYTES + 1 - strlen($body));
-            if ($chunk === '' && !$stream->eof()) {
-                return $this->errors->respond($context, ErrorCode::InvalidJson);
-            }
-            $body .= $chunk;
-        }
-        if (strlen($body) > self::MAX_BODY_BYTES) {
-            return $this->errors->respond($context, ErrorCode::ContentTooLarge);
+        $fields = $this->writeRequest->readJson($request);
+        if ($fields instanceof ResponseInterface) {
+            return $fields;
         }
 
         try {
-            $fields = json_decode($body, flags: JSON_THROW_ON_ERROR);
-        } catch (JsonException) {
-            return $this->errors->respond($context, ErrorCode::InvalidJson);
-        }
-        if (!$fields instanceof stdClass) {
-            return $this->errors->respond($context, ErrorCode::InvalidJson);
+            $contact = $this->contacts->register($fields);
+        } catch (ContactValidationException | DuplicateEmailException | DuplicatePhoneException $exception) {
+            return $this->errors->contactWriteFailure($context, $exception);
         }
 
-        try {
-            $contact = $this->contacts->register(get_object_vars($fields));
-        } catch (ContactValidationException $exception) {
-            return $this->errors->respond($context, ErrorCode::ContactValidationFailed, $exception->errors);
-        } catch (DuplicateEmailException) {
-            return $this->errors->respond($context, ErrorCode::DuplicateContact, [
-                'email' => 'El email ya está registrado.',
-            ]);
-        } catch (DuplicatePhoneException) {
-            return $this->errors->respond($context, ErrorCode::DuplicateContact, [
-                'phone' => 'El teléfono ya está registrado.',
-            ]);
-        }
-
-        return $this->json->respond(201, self::serializeContact($contact));
-    }
-
-    private function acceptsOrigin(ServerRequestInterface $request): bool
-    {
-        $origins = $request->getHeader('Origin');
-
-        return $origins === [] || (
-            count($origins) === 1
-            && in_array($origins[0], $this->allowedOrigins, true)
-            && preg_match('~\Ahttps?://[^/?#@\s,]+\z~', $origins[0]) === 1
-            && filter_var($origins[0], FILTER_VALIDATE_URL) !== false
-        );
-    }
-
-    /** @return array{id: int, name: string, email: string, phone: ?string, created_at: string} */
-    private static function serializeContact(Contact $contact): array
-    {
-        return [
-            'id' => $contact->id,
-            'name' => $contact->name,
-            'email' => $contact->email,
-            'phone' => $contact->phone,
-            'created_at' => $contact->createdAt->setTimezone(new DateTimeZone('UTC'))->format(DATE_ATOM),
-        ];
+        return $this->json->respond(201, ContactRepresentation::fields($contact));
     }
 }

@@ -14,6 +14,7 @@ final class ContactApiTest extends TestCase
     private const string PATH = '/api/contacts';
     private const string ONLINE = 'http://api-app:8080';
     private const string OFFLINE = 'http://api-app-offline:8080';
+    private const string DISABLED = 'http://api-app-disabled:8080';
     private const string ALLOWED_ORIGIN = 'Origin: https://contacts.example.invalid';
     private const string JSON = 'Content-Type: application/json';
     private const string CLIENT_ID = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
@@ -267,6 +268,196 @@ final class ContactApiTest extends TestCase
         self::assertSame(['GET, POST'], $response['headers']['allow']);
     }
 
+    public function testReadsEditsAndDeletesTheContactWithRepresentationPreconditions(): void
+    {
+        $contact = $this->post([...self::FIXTURE, 'phone' => '091234567'])['body'];
+        $path = self::PATH . '/' . $contact['id'];
+        $initial = $this->request(200, path: $path);
+        self::assertSame($contact, $initial['body']);
+        $tag = $this->tag($initial);
+
+        $same = $this->put(200, $path, [
+            'name' => ' Contacto de prueba ', 'email' => 'FIXTURE@example.invalid', 'phone' => '091234567',
+        ], $tag);
+        self::assertSame($contact, $same['body']);
+        self::assertSame($tag, $this->tag($this->request(200, path: $path)));
+
+        $updated = $this->put(200, $path, [
+            'name' => " Mari\u{0301}a Pen\u{0303}a ", 'email' => 'FIXTURE@example.invalid',
+            'id' => 100, 'created_at' => '2025-01-01T00:00:00+00:00',
+        ], $tag);
+        self::assertArrayNotHasKey('etag', $updated['headers']);
+        self::assertSame([...$contact, 'name' => 'María Peña', 'phone' => null], $updated['body']);
+        $saved = $this->request(200, path: $path);
+        self::assertSame($updated['body'], $saved['body']);
+        $latest = $this->tag($saved);
+        self::assertNotSame($tag, $latest);
+
+        $page = $this->request(200, path: self::PATH . '?search=Pena')['body'];
+        self::assertSame([$updated['body']], $page['data']);
+        self::assertSame(1, $page['pagination']['total']);
+        $this->put(412, $path, self::FIXTURE, $tag);
+        $this->request(412, 'DELETE', $path, headers: ['If-Match: ' . $tag]);
+        self::assertSame($updated['body'], $this->request(200, path: $path)['body']);
+
+        $this->request(204, 'DELETE', $path, headers: [self::ALLOWED_ORIGIN, 'If-Match: ' . $latest]);
+        $this->request(404, path: $path);
+        $this->put(404, $path, self::FIXTURE, $latest);
+        $this->request(404, 'DELETE', $path, headers: ['If-Match: ' . $latest]);
+        self::assertSame(0, $this->contactCount());
+    }
+
+    public function testHonorsExistingUniquenessWhenEditingAndLeavesFailedUpdatesUnchanged(): void
+    {
+        $first = $this->post([...self::FIXTURE, 'phone' => '091234567'])['body'];
+        $second = $this->post([
+            'name' => 'Otro contacto', 'email' => 'second@example.invalid', 'phone' => '099876543',
+        ])['body'];
+        $path = self::PATH . '/' . $first['id'];
+        $tag = $this->tag($this->request(200, path: $path));
+
+        foreach (['email', 'phone'] as $field) {
+            $conflict = $this->put(409, $path, [...$first, 'name' => 'Nombre nuevo', $field => $second[$field]], $tag);
+            self::assertSame([$field], array_keys($conflict['body']['errors']));
+            $persisted = $this->request(200, path: $path);
+            self::assertSame($first, $persisted['body']);
+            self::assertSame($tag, $this->tag($persisted));
+        }
+
+        $accepted = $this->put(200, $path, [...$first, 'name' => 'Nombre nuevo'], $tag);
+        self::assertSame([...$first, 'name' => 'Nombre nuevo'], $accepted['body']);
+        self::assertSame(2, $this->contactCount());
+    }
+
+    public function testDoesNotExposeItemOperationsInProductionEvenWithTheFlagEnabled(): void
+    {
+        foreach (['GET', 'PUT', 'DELETE'] as $method) {
+            $result = $this->request(404, $method, self::PATH . '/1', host: self::DISABLED);
+            self::assertSame('Recurso no encontrado.', $result['body']['message']);
+            self::assertArrayNotHasKey('allow', $result['headers']);
+        }
+        $this->request(500, host: self::DISABLED);
+    }
+
+    public function testRecognizesTheMaximumUnsignedIdAndAdvertisesOnlyRegisteredMethods(): void
+    {
+        $id = 4294967295;
+        $insert = $this->connection->prepare('INSERT INTO contacts (id, name, email) VALUES (?, ?, ?)');
+        $insert->execute([$id, 'Contacto', 'max@example.invalid']);
+        $path = self::PATH . '/' . $id;
+
+        self::assertSame($id, $this->request(200, path: $path)['body']['id']);
+        $response = $this->request(405, 'PATCH', $path, host: self::OFFLINE);
+        self::assertSame(['GET, PUT, DELETE'], $response['headers']['allow']);
+        $this->request(404, 'DELETE', $path . '/extra', host: self::OFFLINE);
+    }
+
+    public function testReturnsAGenericFailureWhenValidItemRequestsCannotConnect(): void
+    {
+        $path = self::PATH . '/1';
+        $tag = 'If-Match: "' . str_repeat('a', 64) . '"';
+        $detail = $this->request(500, path: $path, host: self::OFFLINE);
+        $edition = $this->request(
+            500,
+            'PUT',
+            $path,
+            json_encode(self::FIXTURE, JSON_THROW_ON_ERROR),
+            [self::JSON, $tag],
+            self::OFFLINE,
+        );
+        $deletion = $this->request(500, 'DELETE', $path, headers: [$tag], host: self::OFFLINE);
+        foreach ([$detail, $edition, $deletion] as $result) {
+            self::assertSame(['message' => 'Ocurrió un error interno.', 'request_id' => $result['id']], $result['body']);
+        }
+    }
+
+    #[DataProvider('invalidContactIds')]
+    public function testRejectsInvalidContactIdentifiersBeforeOpeningMysql(string $pathId): void
+    {
+        $response = $this->request(400, path: self::PATH . '/' . $pathId, host: self::OFFLINE);
+        self::assertSame(['id'], array_keys($response['body']['errors']));
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function invalidContactIds(): iterable
+    {
+        yield 'zero' => ['0'];
+        yield 'leading zero' => ['01'];
+        yield 'minus sign' => ['-1'];
+        yield 'plus sign' => ['+1'];
+        yield 'overflow' => ['4294967296'];
+        yield 'long decimal' => ['99999999999999999999999'];
+        yield 'encoded digit' => ['%31'];
+        yield 'trailing space' => ['1%20'];
+        yield 'non-ASCII digit' => ['%D9%A1'];
+    }
+
+    /** @param list<string> $headers */
+    #[DataProvider('invalidItemRequests')]
+    public function testRejectsInvalidItemWritesWithoutOpeningMysql(
+        string $method,
+        int $status,
+        array $headers,
+        ?string $body = null,
+        ?string $field = null,
+    ): void {
+        $response = $this->request($status, $method, self::PATH . '/1', $body, $headers, self::OFFLINE);
+        if ($field !== null) {
+            self::assertArrayHasKey($field, $response['body']['errors']);
+        }
+    }
+
+    /** @return iterable<string, array{0: string, 1: int, 2: list<string>, 3?: ?string, 4?: ?string}> */
+    public static function invalidItemRequests(): iterable
+    {
+        $strongTag = '"' . str_repeat('a', 64) . '"';
+        $ifMatch = 'If-Match: ' . $strongTag;
+        yield 'missing tag for put' => ['PUT', 428, [self::JSON], '{}'];
+        yield 'missing tag for delete' => ['DELETE', 428, []];
+        yield 'wildcard tag' => ['DELETE', 400, ['If-Match: *']];
+        yield 'weak tag' => ['PUT', 400, [self::JSON, 'If-Match: W/' . $strongTag], '{}'];
+        yield 'unquoted tag' => ['DELETE', 400, ['If-Match: ' . str_repeat('a', 64)]];
+        yield 'tag list' => ['DELETE', 400, [$ifMatch . ', ' . $strongTag]];
+        yield 'repeated tag header' => ['PUT', 400, [self::JSON, $ifMatch, $ifMatch], '{}'];
+        yield 'foreign origin for put' => ['PUT', 403, [$ifMatch, 'Origin: https://untrusted.invalid']];
+        yield 'foreign origin for delete' => ['DELETE', 403, [$ifMatch, 'Origin: https://untrusted.invalid']];
+        yield 'body on delete' => ['DELETE', 400, [$ifMatch], '{}'];
+        yield 'unsupported media type' => ['PUT', 415, [$ifMatch, 'Content-Type: text/plain'], '{}'];
+        yield 'malformed JSON' => ['PUT', 400, [self::JSON, $ifMatch], '{'];
+        yield 'array JSON' => ['PUT', 400, [self::JSON, $ifMatch], '[]'];
+        yield 'oversized JSON' => ['PUT', 413, [self::JSON, $ifMatch], str_repeat(' ', 8193)];
+        yield 'invalid normalized fields' => ['PUT', 422, [self::JSON, $ifMatch], '{"name":123}', 'name'];
+    }
+
+    public function testAcceptsPutAtTheExactJsonSizeLimit(): void
+    {
+        $id = $this->post(self::FIXTURE)['body']['id'];
+        $path = self::PATH . '/' . $id;
+        $tag = $this->tag($this->request(200, path: $path));
+        $json = str_pad('{"name":"Otro nombre","email":"fixture@example.invalid"}', 8192);
+        $response = $this->request(200, 'PUT', $path, $json, [self::JSON, 'If-Match: ' . $tag]);
+        self::assertSame('Otro nombre', $response['body']['name']);
+    }
+
+    public function testLogsTheItemRouteTemplateWithoutIdentifiersBodiesOrTags(): void
+    {
+        $id = 4023987761;
+        $path = self::PATH . '/' . $id;
+        $insert = $this->connection->prepare('INSERT INTO contacts (id, name, email) VALUES (?, ?, ?)');
+        $insert->execute([$id, 'Persona Ficticia', 'private-item@example.invalid']);
+        $detail = $this->request(200, path: $path);
+        $tag = $this->tag($detail);
+        $changes = ['name' => 'Nuevo nombre privado', 'email' => 'edit-item@example.invalid'];
+        $edited = $this->put(200, $path, $changes, $tag);
+        $stale = $this->request(412, 'DELETE', $path, headers: ['If-Match: ' . $tag]);
+        $this->assertLogs('online', [
+            $detail['id'] => ['GET', 200, null],
+            $edited['id'] => ['PUT', 200, null],
+            $stale['id'] => ['DELETE', 412, 'contact_version_mismatch'],
+        ], [$path, (string) $id, trim($tag, '"'), 'private-item@example.invalid', 'edit-item@example.invalid',
+            'Nuevo nombre privado'], self::PATH . '/{id}');
+    }
+
     public function testCorrelatesResponsesWithoutLoggingContactOrRequestData(): void
     {
         $health = $this->request(503, path: '/health', host: self::OFFLINE);
@@ -327,10 +518,34 @@ final class ContactApiTest extends TestCase
         return (int) $this->connection->query('SELECT COUNT(*) FROM contacts')->fetchColumn();
     }
 
+    /** @param array{headers: array<string, list<string>>, raw: string} $response */
+    private function tag(array $response): string
+    {
+        $tag = '"' . hash('sha256', $response['raw']) . '"';
+        self::assertSame([$tag], $response['headers']['etag']);
+
+        return $tag;
+    }
+
+    /**
+     * @param array<string, mixed> $fields
+     * @return array{id: string, body: array<string, mixed>, headers: array<string, list<string>>, raw: string}
+     */
+    private function put(int $status, string $path, array $fields, string $tag): array
+    {
+        return $this->request(
+            $status,
+            'PUT',
+            $path,
+            json_encode($fields, JSON_THROW_ON_ERROR),
+            [self::JSON, self::ALLOWED_ORIGIN, 'If-Match: ' . $tag],
+        );
+    }
+
     /**
      * @param array<string, mixed> $fields
      * @param list<string> $headers
-     * @return array{id: string, body: array<string, mixed>, headers: array<string, list<string>>}
+     * @return array{id: string, body: array<string, mixed>, headers: array<string, list<string>>, raw: string}
      */
     private function post(
         array $fields,
@@ -345,7 +560,7 @@ final class ContactApiTest extends TestCase
 
     /**
      * @param list<string> $headers
-     * @return array{id: string, body: array<string, mixed>, headers: array<string, list<string>>}
+     * @return array{id: string, body: array<string, mixed>, headers: array<string, list<string>>, raw: string}
      */
     private function request(
         int $status,
@@ -381,7 +596,6 @@ final class ContactApiTest extends TestCase
             $received[strtolower($name)][] = trim($value);
         }
         foreach ([
-            'content-type' => 'application/json; charset=utf-8',
             'cache-control' => 'no-store',
             'x-content-type-options' => 'nosniff',
             'referrer-policy' => 'no-referrer',
@@ -400,7 +614,15 @@ final class ContactApiTest extends TestCase
         self::assertArrayNotHasKey($id, $this->requestIds);
         $this->requestIds[$id] = true;
 
-        $payload = json_decode(substr($response, $headerSize), associative: true, flags: JSON_THROW_ON_ERROR);
+        $raw = substr($response, $headerSize);
+        if ($status === 204) {
+            self::assertSame('', $raw);
+            self::assertArrayNotHasKey('content-length', $received);
+            return ['id' => $id, 'body' => [], 'headers' => $received, 'raw' => $raw];
+        }
+
+        self::assertSame(['application/json; charset=utf-8'], $received['content-type'] ?? []);
+        $payload = json_decode($raw, associative: true, flags: JSON_THROW_ON_ERROR);
         self::assertIsArray($payload);
         if (str_starts_with($path, self::PATH) && $status >= 400) {
             self::assertSame($id, $payload['request_id'] ?? null);
@@ -408,14 +630,14 @@ final class ContactApiTest extends TestCase
             self::assertNotSame('', $payload['message']);
         }
 
-        return ['id' => $id, 'body' => $payload, 'headers' => $received];
+        return ['id' => $id, 'body' => $payload, 'headers' => $received, 'raw' => $raw];
     }
 
     /**
      * @param array<string, array{string, int, ?string}> $expected
      * @param list<string> $secrets
      */
-    private function assertLogs(string $instance, array $expected, array $secrets): void
+    private function assertLogs(string $instance, array $expected, array $secrets, string $route = self::PATH): void
     {
         $path = "/api-test-logs/$instance.log";
         $records = [];
@@ -452,7 +674,7 @@ final class ContactApiTest extends TestCase
             $context = $record['context'];
             self::assertIsNumeric($context['duration_ms']);
             unset($context['duration_ms']);
-            $fields = ['request_id' => $id, 'method' => $method, 'route' => self::PATH, 'status' => $status];
+            $fields = ['request_id' => $id, 'method' => $method, 'route' => $route, 'status' => $status];
             if ($code !== null) {
                 $fields['error_code'] = $code;
             }

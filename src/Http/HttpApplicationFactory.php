@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http;
 
 use App\Controller\ContactController;
+use App\Controller\ContactItemController;
 use App\Controller\HealthController;
 use App\Controller\HomeController;
 use App\Http\Middleware\RequestLoggingMiddleware;
@@ -35,6 +36,7 @@ final class HttpApplicationFactory
         Closure $databaseReady,
         ContactRepository $contactRepository,
         array $allowedOrigins = [],
+        bool $contactManagementEnabled = false,
     ): HttpApplication {
         $responses = new ResponseFactory();
         $streams = new StreamFactory();
@@ -42,18 +44,28 @@ final class HttpApplicationFactory
         $errors = new ErrorResponder($json);
         $logging = new RequestLoggingMiddleware($logger);
         $headers = new SecurityHeadersMiddleware();
+        $contactService = new ContactService($contactRepository, new ContactValidator());
+        $contactWriteRequest = new ContactWriteRequest($allowedOrigins, $errors);
         $contacts = new ContactController(
-            new ContactService($contactRepository, new ContactValidator()),
+            $contactService,
             new ContactSearchValidator(),
             $json,
             $errors,
-            $allowedOrigins,
+            $contactWriteRequest,
         );
+        $itemRoutes = [];
+        if ($contactManagementEnabled) {
+            $item = new ContactItemController($contactService, $contactWriteRequest, $json, $errors, $responses);
+            $itemRoutes['/api/contacts'] = [
+                'parameter' => 'id',
+                'methods' => ['GET' => $item, 'PUT' => $item, 'DELETE' => $item],
+            ];
+        }
         $router = new Router([
-            '/' => ['GET' => new HomeController($responses, $streams)],
+            '/' => ['GET' => new HomeController($responses, $streams, $contactManagementEnabled)],
             '/health' => ['GET' => new HealthController($databaseReady, $json)],
             '/api/contacts' => ['GET' => $contacts, 'POST' => $contacts],
-        ], $errors);
+        ], $errors, $itemRoutes);
 
         $pipeline = new MiddlewarePipe();
         $pipeline->pipe($logging);

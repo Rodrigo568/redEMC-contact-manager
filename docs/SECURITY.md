@@ -25,6 +25,13 @@ El servidor genera un ID nuevo por solicitud. Los errores genéricos devuelven `
 
 `GET /api/contacts` valida `search` antes de abrir la conexión a MySQL. El texto se pasa como parámetro PDO y sus caracteres especiales de `LIKE` se escapan como literales. Los mensajes y el código interno `invalid_search` excluyen el término recibido. La prueba de API verifica que el texto y su codificación URL queden fuera de la salida de Monolog y Apache para consultas exitosas, inválidas y sin conexión a MySQL. El navegador conserva el término en memoria y envía la query mediante AJAX al mismo origen. Los resultados se insertan como nodos de texto. Antes de desplegar este filtro, queda pendiente verificar con un valor ficticio qué conserva el log HTTP de Railway sobre la query.
 
+Gestión individual
+-------------------
+
+La demo pública conserva el alta, el listado y la búsqueda. `APP_CONTACT_MANAGEMENT_ENABLED=true` solo habilita la lectura, edición y eliminación individuales si `APP_ENV` es exactamente `development` o `test`. Los valores ausentes o desconocidos y cualquier entorno de producción dejan la gestión deshabilitada antes del acceso a MySQL. `Origin` e `If-Match` controlan el origen declarado y la concurrencia. Habilitar escrituras sobre datos reales requiere autorización por contacto y operación.
+
+La cuenta pública de MySQL requiere `SELECT` e `INSERT` en `contacts`. Un entorno aislado con gestión habilitada necesita además `UPDATE` limitado a `name`, `email` y `phone`, y `DELETE` sobre esa tabla. Monolog registra la plantilla `/api/contacts/{id}` y los códigos internos controlados. Los registros excluyen el identificador recibido, los cuerpos y las etiquetas de versión. Antes de habilitar la gestión en una instancia publicada, verificá qué conserva el proxy externo de la ruta individual.
+
 No se contempla un mecanismo de autenticación en esta versión, dado que la aplicación tiene como finalidad demostrar las funcionalidades de registro y consulta de contactos.
 
 En un entorno de producción, el acceso a los endpoints debería restringirse a usuarios autenticados y autorizados. También sería necesario establecer políticas de privacidad, retención de datos y controles de acceso acordes a las necesidades del sistema.

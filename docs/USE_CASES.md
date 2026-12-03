@@ -84,3 +84,8 @@ Buscar contactos
 La API recibe un término opcional en `GET /api/contacts`, busca por nombre, email o celular en todo el directorio y devuelve hasta ocho coincidencias con el total filtrado. Un término inválido genera un error asociado a `search`. Una consulta válida sin coincidencias devuelve una lista vacía.
 
 Al cambiar el término, la interfaz vuelve a la primera página, espera 300 ms desde la última edición y descarta las respuestas obsoletas. Al limpiar el campo, consulta de inmediato el listado general. Un fallo conserva el término y permite reintentar la consulta. Un alta confirmada limpia el filtro y vuelve a la primera página con un aviso. Si falla el refresco posterior al alta, se reintenta solo el listado. Un alta incierta conserva el formulario y la búsqueda para que el visitante pueda revisar el resultado antes de decidir si vuelve a enviar.
+
+Editar o eliminar un contacto
+-----------------------------
+
+En un entorno habilitado, el cliente consulta el contacto individual y recibe su etiqueta de versión. Para editar envía los campos editables y la etiqueta. Para eliminar envía la etiqueta que corresponde al contacto revisado. Si el registro cambió, la operación devuelve `412` y el cliente puede consultar la versión actual. Si desapareció, devuelve `404`. Si se pierde la respuesta de una escritura, la consulta individual permite verificar el estado antes de decidir si conviene repetirla. Las acciones en la interfaz corresponden a la siguiente etapa.

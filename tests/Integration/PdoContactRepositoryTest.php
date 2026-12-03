@@ -5,15 +5,20 @@ declare(strict_types=1);
 namespace App\Tests\Integration;
 
 use App\Database\Connection;
+use App\Exception\ContactNotFoundException;
+use App\Exception\ContactVersionMismatchException;
 use App\Exception\DuplicateEmailException;
 use App\Exception\DuplicatePhoneException;
 use App\Model\Contact;
+use App\Model\ContactRepresentation;
 use App\Repository\PdoContactRepository;
+use App\Tests\Support\AfterContactMutationStatement;
 use App\Tests\Support\AfterCountStatement;
 use App\Tests\Support\IntegrationDatabase;
 use Closure;
 use InvalidArgumentException;
 use PDO;
+use PDOException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
@@ -289,7 +294,7 @@ final class PdoContactRepositoryTest extends TestCase
             $requestingThread = (int) fgets($pipes[1]);
             self::assertGreaterThan(0, $requestingThread, 'The second MySQL connection did not report its thread ID.');
 
-            $this->waitForConcurrentInsert($requestingThread);
+            $this->waitForLockWait($requestingThread);
             $this->connection->commit();
             self::assertSame($expectedException . PHP_EOL, fgets($pipes[1]));
             self::assertSame(0, proc_close($process));
@@ -331,6 +336,129 @@ final class PdoContactRepositoryTest extends TestCase
         $insertId = $insertOnlyConnection->query('SELECT LAST_INSERT_ID()')->fetchColumn();
         self::assertGreaterThan(0, (int) $insertId);
         self::assertSame(0, $this->repository->paginate(1)['total']);
+    }
+
+    public function testSkipsAnUpdateWhenTheNormalizedFieldsAreUnchanged(): void
+    {
+        $contact = $this->repository->create('Contacto', 'same@example.invalid', '091234567');
+        $this->connection->setAttribute(PDO::ATTR_STATEMENT_CLASS, [AfterContactMutationStatement::class, [
+            static fn () => self::fail('An unchanged contact must not run a write statement.'),
+        ]]);
+
+        $current = $this->repository->update(
+            $contact->id,
+            $contact->name,
+            $contact->email,
+            $contact->phone,
+            self::tag($contact),
+        );
+
+        self::assertEquals($contact, $current);
+        self::assertFalse($this->connection->inTransaction());
+    }
+
+    #[DataProvider('failedMutations')]
+    public function testRollsBackAnExecutedMutationWhenTheOperationFails(string $operation): void
+    {
+        $contact = $this->repository->create('Contacto', 'rollback-write@example.invalid', '091234567');
+        $this->connection->setAttribute(PDO::ATTR_STATEMENT_CLASS, [AfterContactMutationStatement::class, [
+            function () use ($operation, $contact): never {
+                self::assertTrue($this->connection->inTransaction());
+                $duringTransaction = $this->repository->find($contact->id);
+                if ($operation === 'delete') {
+                    self::assertNull($duringTransaction);
+                } else {
+                    self::assertSame('First writer', $duringTransaction?->name);
+                }
+
+                throw new PDOException('Private database diagnostic.');
+            },
+        ]]);
+
+        $failure = self::persistenceFailure(fn () => $this->modifyContact($operation, $contact));
+        self::assertSame(RuntimeException::class, $failure::class);
+        self::assertSame("Could not $operation the contact.", $failure->getMessage());
+        self::assertNull($failure->getPrevious());
+        self::assertFalse($this->connection->inTransaction());
+        self::assertEquals($contact, (new PdoContactRepository(Connection::fromEnvironment()))->find($contact->id));
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function failedMutations(): iterable
+    {
+        yield 'update' => ['update'];
+        yield 'delete' => ['delete'];
+    }
+
+    #[DataProvider('competingMutations')]
+    public function testRejectsACompetingWriteBasedOnTheRowAfterTheFirstTransactionCommits(
+        string $first,
+        string $second,
+        string $expectedFailure,
+    ): void {
+        $contact = $this->repository->create('Contacto', 'before-race@example.invalid');
+        $process = null;
+        $pipes = [];
+        $startSecondWriter = function () use ($contact, $second, &$process, &$pipes): void {
+            $command = [
+                PHP_BINARY, dirname(__DIR__) . '/Support/modify-contact.php', $second, (string) $contact->id,
+                self::tag($contact),
+            ];
+            $process = proc_open($command, [1 => ['pipe', 'w'], 2 => STDERR], $pipes);
+            self::assertIsResource($process);
+            stream_set_timeout($pipes[1], 5);
+            $thread = (int) fgets($pipes[1]);
+            self::assertGreaterThan(0, $thread, 'The second MySQL connection did not report its thread ID.');
+            $this->waitForLockWait($thread);
+        };
+        $this->connection->setAttribute(
+            PDO::ATTR_STATEMENT_CLASS,
+            [AfterContactMutationStatement::class, [$startSecondWriter]],
+        );
+
+        try {
+            $this->modifyContact($first, $contact);
+            self::assertSame($expectedFailure . PHP_EOL, fgets($pipes[1]));
+            self::assertSame(0, proc_close($process));
+        } finally {
+            if (isset($pipes[1]) && is_resource($pipes[1])) {
+                fclose($pipes[1]);
+            }
+            if (is_resource($process)) {
+                proc_terminate($process);
+                proc_close($process);
+            }
+        }
+
+        $actual = $this->repository->find($contact->id);
+        if ($first === 'delete') {
+            self::assertNull($actual);
+        } else {
+            self::assertSame('First writer', $actual?->name);
+            self::assertSame('first-writer@example.invalid', $actual?->email);
+        }
+    }
+
+    /** @return iterable<string, array{string, string, class-string<RuntimeException>}> */
+    public static function competingMutations(): iterable
+    {
+        yield 'two updates' => ['update', 'update', ContactVersionMismatchException::class];
+        yield 'delete waits for update' => ['update', 'delete', ContactVersionMismatchException::class];
+        yield 'update waits for delete' => ['delete', 'update', ContactNotFoundException::class];
+    }
+
+    private static function tag(Contact $contact): string
+    {
+        return ContactRepresentation::fingerprint(ContactRepresentation::encode($contact));
+    }
+
+    private function modifyContact(string $operation, Contact $contact): void
+    {
+        if ($operation === 'delete') {
+            $this->repository->delete($contact->id, self::tag($contact));
+        } else {
+            $this->repository->update($contact->id, 'First writer', 'first-writer@example.invalid', null, self::tag($contact));
+        }
     }
 
     /** @return iterable<string, array{string, string, ?string, class-string<RuntimeException>}> */
@@ -378,7 +506,7 @@ final class PdoContactRepositoryTest extends TestCase
         self::fail('Expected a persistence failure.');
     }
 
-    private function waitForConcurrentInsert(int $requestingThread): void
+    private function waitForLockWait(int $requestingThread): void
     {
         $query = $this->connection->prepare(
             'SELECT 1 FROM performance_schema.data_lock_waits WHERE REQUESTING_THREAD_ID = :thread LIMIT 1'
@@ -396,6 +524,6 @@ final class PdoContactRepositoryTest extends TestCase
             usleep(20_000);
         } while (hrtime(true) < $deadline);
 
-        self::fail('The second INSERT did not wait for the first transaction.');
+        self::fail('The second connection did not wait for the first transaction.');
     }
 }

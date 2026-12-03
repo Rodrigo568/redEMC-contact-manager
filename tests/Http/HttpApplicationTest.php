@@ -4,10 +4,15 @@ declare(strict_types=1);
 
 namespace App\Tests\Http;
 
+use App\Http\ErrorResponder;
 use App\Http\HttpApplication;
 use App\Http\HttpApplicationFactory;
+use App\Http\JsonResponder;
+use App\Http\RequestContext;
+use App\Http\Router;
 use App\Repository\ContactRepository;
 use Closure;
+use Laminas\Diactoros\ResponseFactory;
 use Laminas\Diactoros\ServerRequestFactory;
 use Laminas\Diactoros\ServerRequestFilter\DoNotFilter;
 use Laminas\Diactoros\StreamFactory;
@@ -18,6 +23,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
+use Psr\Http\Server\RequestHandlerInterface;
 use Psr\Log\LoggerInterface;
 use RuntimeException;
 
@@ -72,6 +78,7 @@ final class HttpApplicationTest extends TestCase
         self::assertStringContainsString('/assets/js/contacts.js', $html);
         self::assertStringContainsString('/assets/js/theme.js', $html);
         self::assertStringContainsString('id="contact-row-template"', $html);
+        self::assertStringContainsString('data-contact-management-enabled="false"', $html);
         self::assertStringNotContainsString('/assets/js/preview.js', $html);
         self::assertStringNotContainsString('data-preview-', $html);
         self::assertStringNotContainsString('example.invalid', $html);
@@ -79,6 +86,55 @@ final class HttpApplicationTest extends TestCase
         $records = $this->logRecords();
         self::assertCount(1, $records);
         self::assertLogMatches($records[0], $response, 'GET', '/');
+    }
+
+    public function testDisabledItemRoutesNeverCallTheRepository(): void
+    {
+        $repository = $this->createMock(ContactRepository::class);
+        foreach (['find', 'update', 'delete'] as $method) {
+            $repository->expects(self::never())->method($method);
+        }
+        $app = HttpApplicationFactory::create($this->logger, static fn (): bool => false, $repository);
+        foreach (['GET', 'PUT', 'DELETE'] as $method) {
+            $response = $app->handle(fn () => $this->request($method, '/api/contacts/39279431'));
+            self::assertPublicError($response, 404, 'Recurso no encontrado.');
+        }
+        self::assertStringNotContainsString('39279431', (string) stream_get_contents($this->logStream, offset: 0));
+    }
+
+    public function testReportsTheEnabledCapabilityOnTheHomePageWithoutConnectingToMysql(): void
+    {
+        $app = HttpApplicationFactory::create(
+            $this->logger,
+            static fn (): bool => throw new RuntimeException('Unexpected database probe.'),
+            $this->createStub(ContactRepository::class),
+            contactManagementEnabled: true,
+        );
+        $response = $app->handle(fn () => $this->request('GET', '/'));
+
+        self::assertSame(200, $response->getStatusCode());
+        self::assertStringContainsString('data-contact-management-enabled="true"', (string) $response->getBody());
+    }
+
+    public function testExactRoutesTakePrecedenceOverAnItemRouteEvenWhenTheyRejectTheMethod(): void
+    {
+        $factory = new ResponseFactory();
+        $exact = $this->createMock(RequestHandlerInterface::class);
+        $exact->expects(self::never())->method('handle');
+        $item = $this->createMock(RequestHandlerInterface::class);
+        $item->expects(self::never())->method('handle');
+        $router = new Router(
+            ['/api/contacts/current' => ['GET' => $exact]],
+            new ErrorResponder(new JsonResponder($factory, new StreamFactory())),
+            ['/api/contacts' => ['parameter' => 'id', 'methods' => ['PUT' => $item]]],
+        );
+        $context = new RequestContext();
+        $request = $this->request('PUT', '/api/contacts/current')->withAttribute(RequestContext::class, $context);
+        $response = $router->handle($request);
+
+        self::assertSame(405, $response->getStatusCode());
+        self::assertSame('GET', $response->getHeaderLine('Allow'));
+        self::assertSame('/api/contacts/current', $context->route);
     }
 
     #[DataProvider('routingErrors')]

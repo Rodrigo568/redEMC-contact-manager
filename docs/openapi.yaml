@@ -3,10 +3,10 @@ info:
   title: Contact Manager API
   version: 0.1.0
   description: |
-    Contrato de `GET /health`, `GET /api/contacts` y `POST /api/contacts`.
+    Contrato de disponibilidad, registro, búsqueda y gestión individual de contactos.
     En las respuestas generadas por PHP, `X-Request-ID` identifica la solicitud.
     El servidor genera este identificador. Los errores de `/api/contacts` repiten el valor en `request_id`.
-    Las respuestas de `/api/contacts` incluyen `Cache-Control: no-store`.
+    Las respuestas de contactos incluyen `Cache-Control: no-store`.
     El router devuelve 404 para rutas desconocidas y 405 con `Allow` para
     métodos sin registrar en una ruta conocida.
 paths:
@@ -211,6 +211,132 @@ paths:
           description: Error interno, incluida la imposibilidad de conectar a MySQL.
           headers: *contactHeaders
           content: *contactErrorContent
+  /api/contacts/{id}:
+    description: |
+      Gestión individual disponible con APP_CONTACT_MANAGEMENT_ENABLED=true y APP_ENV en
+      development o test. Cuando está deshabilitada, las solicitudes directas reciben 404.
+      Un método sin registrar recibe 405 con Allow igual a GET, PUT, DELETE cuando la ruta está habilitada.
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: Entero decimal ASCII de 1 a 4294967295, sin signo, espacios, ceros iniciales ni codificación porcentual.
+        schema: {type: integer, format: int64, minimum: 1, maximum: 4294967295}
+    get:
+      summary: Consultar un contacto
+      operationId: getContact
+      responses:
+        '200':
+          description: Contacto actual con la etiqueta fuerte de su representación JSON.
+          headers:
+            X-Request-ID: {$ref: '#/components/headers/RequestId'}
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+            X-Content-Type-Options: {$ref: '#/components/headers/NoSniff'}
+            Referrer-Policy: {$ref: '#/components/headers/NoReferrer'}
+            X-Frame-Options: {$ref: '#/components/headers/FrameDeny'}
+            Content-Security-Policy: {$ref: '#/components/headers/SameOriginCsp'}
+            ETag:
+              required: true
+              schema: {$ref: '#/components/schemas/ContactTag'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Contact'}
+        '400':
+          description: Identificador inválido, con un mensaje en errors.id.
+          headers: *contactHeaders
+          content: *contactErrorContent
+        '404': &contactItemNotFound
+          description: El contacto no existe o la gestión individual está deshabilitada.
+          headers: *contactHeaders
+          content: *contactErrorContent
+        '500': &contactItemFailure
+          description: Fallo interno, incluida la imposibilidad de conectar a MySQL.
+          headers: *contactHeaders
+          content: *contactErrorContent
+    put:
+      summary: Reemplazar los campos editables de un contacto
+      operationId: updateContact
+      parameters: &contactWriteParameters
+        - name: If-Match
+          in: header
+          required: true
+          description: Una única etiqueta fuerte del GET individual. Se rechazan comodines, etiquetas débiles y listas o cabeceras repetidas.
+          schema: {$ref: '#/components/schemas/ContactTag'}
+        - name: Origin
+          in: header
+          description: Si se incluye, debe ser un origen HTTP o HTTPS de la lista APP_ALLOWED_ORIGINS.
+          schema: {type: string}
+      requestBody:
+        description: |
+          Objeto JSON UTF-8 de hasta 8192 bytes. Content-Type admite el parámetro opcional charset=UTF-8.
+          Los campos adicionales se ignoran. Si se omite el celular, se guarda como null.
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CreateContact'}
+      responses:
+        '200':
+          description: Contacto persistido. Se conservan el identificador y la fecha original. Si los valores normalizados no cambian, se devuelve el contacto actual.
+          headers: *contactHeaders
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Contact'}
+        '400':
+          description: ID o If-Match inválido, o cuerpo vacío, con JSON inválido en UTF-8 o con una raíz distinta a un objeto.
+          headers: *contactHeaders
+          content: *contactErrorContent
+        '403': &contactItemOriginNotAllowed
+          description: El origen indicado no está permitido.
+          headers: *contactHeaders
+          content: *contactErrorContent
+        '404': *contactItemNotFound
+        '409':
+          description: Conflicto de unicidad con otro contacto. Devuelve errors.email o errors.phone.
+          headers: *contactHeaders
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DuplicateContactError'}
+        '412': &contactItemStale
+          description: If-Match ya no coincide con la versión actual. Consultá el contacto antes de volver a enviar la operación.
+          headers: *contactHeaders
+          content: *contactErrorContent
+        '413':
+          description: El cuerpo supera el límite de 8192 bytes.
+          headers: *contactHeaders
+          content: *contactErrorContent
+        '415':
+          description: Content-Type ausente o no admitido.
+          headers: *contactHeaders
+          content: *contactErrorContent
+        '422':
+          description: Campos inválidos. Devuelve un mensaje por campo en errors.
+          headers: *contactHeaders
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ContactValidationError'}
+        '428': &contactItemMissingPrecondition
+          description: Falta If-Match. Consultá el contacto para obtener la etiqueta.
+          headers: *contactHeaders
+          content: *contactErrorContent
+        '500': *contactItemFailure
+    delete:
+      summary: Eliminar un contacto de forma definitiva
+      operationId: deleteContact
+      description: La solicitud se envía sin cuerpo.
+      parameters: *contactWriteParameters
+      responses:
+        '204':
+          description: Eliminación confirmada. La respuesta no tiene cuerpo.
+          headers: *contactHeaders
+        '400':
+          description: ID o If-Match inválido, o se recibió un cuerpo.
+          headers: *contactHeaders
+          content: *contactErrorContent
+        '403': *contactItemOriginNotAllowed
+        '404': *contactItemNotFound
+        '412': *contactItemStale
+        '428': *contactItemMissingPrecondition
+        '500': *contactItemFailure
 components:
   headers:
     RequestId:
@@ -240,6 +366,12 @@ components:
     RequestId:
       type: string
       pattern: '^[a-f0-9]{32}$'
+    ContactTag:
+      type: string
+      description: SHA-256 hexadecimal en minúsculas, entre comillas dobles.
+      minLength: 66
+      maxLength: 66
+      pattern: '^"[a-f0-9]{64}"$'
     CreateContact:
       type: object
       required: [name, email]

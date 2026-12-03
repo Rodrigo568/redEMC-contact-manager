@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Service;
 
+use App\Exception\ContactNotFoundException;
 use App\Exception\ContactValidationException;
+use App\Exception\ContactVersionMismatchException;
 use App\Exception\DuplicateEmailException;
 use App\Exception\DuplicatePhoneException;
 use App\Model\Contact;
@@ -34,6 +36,39 @@ final readonly class ContactService
         $contact = $this->validator->validate($fields);
 
         return $this->repository->create($contact->name, $contact->email, $contact->phone);
+    }
+
+    /** @throws ContactNotFoundException If the contact does not exist. */
+    public function find(int $id): Contact
+    {
+        return $this->repository->find($id) ?? throw new ContactNotFoundException();
+    }
+
+    /**
+     * @param array<array-key, mixed> $fields Raw contact fields.
+     * @throws ContactValidationException If one or more fields are invalid.
+     * @throws ContactNotFoundException If the contact does not exist.
+     * @throws ContactVersionMismatchException If the contact changed.
+     * @throws DuplicateEmailException If the email belongs to another contact.
+     * @throws DuplicatePhoneException If the phone belongs to another contact.
+     */
+    public function update(
+        int $id,
+        #[SensitiveParameter] array $fields,
+        #[SensitiveParameter] string $fingerprint,
+    ): Contact {
+        $contact = $this->validator->validate($fields);
+
+        return $this->repository->update($id, $contact->name, $contact->email, $contact->phone, $fingerprint);
+    }
+
+    /**
+     * @throws ContactNotFoundException If the contact does not exist.
+     * @throws ContactVersionMismatchException If the contact changed.
+     */
+    public function delete(int $id, #[SensitiveParameter] string $fingerprint): void
+    {
+        $this->repository->delete($id, $fingerprint);
     }
 
     /**
