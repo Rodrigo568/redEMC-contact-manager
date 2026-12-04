@@ -20,6 +20,26 @@ Para revisar la recuperación, usá la pestaña Network del navegador y bloqueá
 
 Los recursos de terceros se sirven desde el mismo origen. Las versiones, distribuciones y licencias figuran en `public/assets/third-party/README.md`.
 
+Documentación interactiva de la API
+-----------------------------------
+
+Entrá en [Swagger UI local](http://127.0.0.1:8080/docs). En Railway, usá `/docs` en el dominio de la aplicación. La interfaz consulta la API en el mismo origen y carga el contrato versionado `docs/openapi.yaml` desde [`/docs/openapi.yaml`](http://127.0.0.1:8080/docs/openapi.yaml).
+
+Try it out ejecuta solicitudes reales. Usá exclusivamente datos ficticios. Para editar o eliminar, ejecutá primero `GET /api/contacts/{id}` y pegá el valor de `ETag`, incluidas las comillas dobles, en el campo `If-Match` de `PUT` o `DELETE`. Después de editar, volvé a consultar el contacto antes de usar la etiqueta de nuevo.
+
+Para probar contra una base aislada y descartable, levantá el perfil de navegador y abrí [la documentación en el puerto 18087](http://127.0.0.1:18087/docs).
+
+```sh
+export CONTACT_E2E_PORT=18087
+docker compose --env-file /dev/null -p contacts-docs-check -f compose.test.yaml --profile e2e up -d --build --wait ui-app
+```
+
+Al terminar, retirá el entorno aislado. CI valida el contrato OpenAPI en el trabajo `http-tests`.
+
+```sh
+docker compose --env-file /dev/null -p contacts-docs-check -f compose.test.yaml --profile e2e down --volumes
+```
+
 Esquema local de contactos
 --------------------------
 
@@ -300,7 +320,7 @@ Desde la raíz del repositorio, ejecuta la suite PHPUnit de la base HTTP. Usa la
 docker compose -f compose.test.yaml run --build --rm --no-deps -T tests composer test:http
 ```
 
-La suite HTTP completó 15 pruebas y 318 aserciones con PHP 8.4.28 y PHPUnit 13.4.8.
+La suite HTTP completó 18 pruebas y 403 aserciones con PHP 8.4.28 y PHPUnit 13.4.8.
 
 Para la suite de persistencia, el servicio `tests` invoca `composer test:integration` y su código de salida indica el resultado.
 
@@ -326,7 +346,7 @@ La suite de la API pasa por Apache y PHP reales, y comprueba las filas en MySQL.
 )
 ```
 
-Con PHP 8.4.28, PHPUnit 13.4.8 y MySQL 8.4.13, la suite de la API completó 76 pruebas y 3081 aserciones. Las cuatro suites completaron 214 pruebas y 3680 aserciones.
+Con PHP 8.4.28, PHPUnit 13.4.8 y MySQL 8.4.13, la suite de la API completó 76 pruebas y 3081 aserciones. Las cuatro suites completaron 217 pruebas y 3765 aserciones.
 
 Pruebas del frontend en macOS
 -----------------------------

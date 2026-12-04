@@ -1,19 +1,31 @@
 openapi: 3.1.0
 info:
-  title: Contact Manager API
+  title: API de contactos
   version: 0.1.0
   description: |
-    API de demostración pública para datos ficticios. Cualquier visitante puede consultar,
-    buscar, registrar, editar y eliminar contactos sin autenticación ni autorización.
-    En las respuestas generadas por PHP, `X-Request-ID` identifica la solicitud.
-    El servidor genera este identificador. Los errores JSON de `/api/contacts` repiten
-    el valor en `request_id` y las respuestas de PHP incluyen `Cache-Control: no-store`.
-    El router devuelve 404 para rutas desconocidas y 405 con `Allow` para
-    métodos sin registrar en una ruta conocida.
+    Consultá, buscá, registrá, editá y eliminá contactos de demostración sin autenticación.
+    Para editar o eliminar en Try it out, ejecutá primero el GET individual y copiá
+    el valor de `ETag`, incluidas las comillas dobles, en el campo `If-Match`.
+    Después de editar, volvé a consultar el contacto para obtener su etiqueta actual.
+
+    PHP genera un `X-Request-ID` por solicitud e incluye `Cache-Control: no-store`.
+    Los errores JSON de contactos repiten el identificador en `request_id`.
+    Una solicitud inválida puede recibir 400 antes del enrutamiento. El router devuelve
+    404 para rutas desconocidas y 405 con `Allow` para métodos sin registrar.
+    Los rechazos generados por Apache o el proxy pueden tener otro formato.
+servers:
+  - url: /
+    description: Mismo origen que la documentación
+tags:
+  - name: Disponibilidad
+  - name: Contactos
 paths:
   /health:
+    description: Un método sin registrar recibe 405 con Allow igual a GET.
     get:
       summary: Comprueba la disponibilidad de MySQL
+      operationId: checkHealth
+      tags: [Disponibilidad]
       responses:
         '200':
           description: MySQL respondió a la comprobación.
@@ -87,10 +99,11 @@ paths:
     get:
       summary: Listado de contactos (hasta ocho por página)
       operationId: listContacts
+      tags: [Contactos]
       parameters:
         - name: page
           in: query
-          description: Entero decimal positivo, sin signo, espacios ni ceros iniciales. Se envía como valor escalar.
+          description: Entero decimal positivo, sin signo, espacios ni ceros iniciales. Si se omite, se usa 1.
           schema: {type: integer, format: int64, minimum: 1, maximum: 9223372036854775807, default: 1}
         - name: search
           in: query
@@ -109,8 +122,10 @@ paths:
       responses:
         '200':
           description: |
-            Listado por fecha de creación e ID descendentes. Con search, los metadatos describen
-            las coincidencias. Una página fuera de rango tiene datos vacíos y conserva los metadatos.
+            Listado por fecha de creación e ID descendentes. El total y la página se calculan sobre
+            la misma instantánea. Con search, los metadatos describen todas las coincidencias.
+            Una página fuera de rango tiene datos vacíos y conserva los metadatos.
+            Si no hay coincidencias, total y totalPages valen 0.
           headers: &contactHeaders
             X-Request-ID: {$ref: '#/components/headers/RequestId'}
             Cache-Control: {$ref: '#/components/headers/NoStore'}
@@ -138,7 +153,15 @@ paths:
                       pageSize: {type: integer, const: 8}
                       total: {type: integer, minimum: 0}
                       totalPages: {type: integer, minimum: 0}
-              example: {data: [], pagination: {page: 2, pageSize: 8, total: 1, totalPages: 1}}
+              examples:
+                matches:
+                  summary: Coincidencia por nombre
+                  value:
+                    data: [&sampleContact {id: 27, name: Lucía Peña, email: lucia.demo@example.invalid, phone: '091000027', created_at: '2026-11-20T14:30:00+00:00'}]
+                    pagination: {page: 1, pageSize: 8, total: 1, totalPages: 1}
+                outOfRange:
+                  summary: Página fuera de rango
+                  value: {data: [], pagination: {page: 2, pageSize: 8, total: 1, totalPages: 1}}
         '400':
           description: |
             Parámetro de página o de búsqueda inválido. El mensaje por campo se incluye en
@@ -150,6 +173,20 @@ paths:
                 oneOf:
                   - $ref: '#/components/schemas/PageError'
                   - $ref: '#/components/schemas/SearchError'
+              examples:
+                invalidPage:
+                  summary: Página inválida
+                  value:
+                    message: Parámetro de paginación inválido.
+                    request_id: &sampleRequestId '0123456789abcdef0123456789abcdef'
+                    errors:
+                      page: La página debe ser un entero positivo dentro del rango admitido, sin ceros iniciales.
+                invalidSearch:
+                  summary: Búsqueda repetida
+                  value:
+                    message: Parámetro de búsqueda inválido.
+                    request_id: *sampleRequestId
+                    errors: {search: Enviá un único texto para la búsqueda.}
         '500':
           description: Error interno, incluida la imposibilidad de conectar a MySQL.
           headers: *contactHeaders
@@ -159,20 +196,19 @@ paths:
     post:
       summary: Crear contacto
       operationId: createContact
+      tags: [Contactos]
       description: |
         Si se incluye Origin, su valor debe coincidir con un origen permitido
         en el entorno. Se aceptan solicitudes sin esa cabecera.
       parameters:
-        - name: Origin
-          in: header
-          description: Un único origen HTTP o HTTPS de la lista APP_ALLOWED_ORIGINS.
-          schema: {type: string}
+        - $ref: '#/components/parameters/Origin'
       requestBody:
         description: Objeto JSON en UTF-8 de hasta 8192 bytes. Content-Type admite el parámetro opcional charset=UTF-8. Los campos adicionales se ignoran.
         required: true
         content:
           application/json:
             schema: {$ref: '#/components/schemas/CreateContact'}
+            example: {name: ' Lucía Peña ', email: LucIa.Demo@EXAMPLE.INVALID, phone: '091000027'}
       responses:
         '201':
           description: Contacto creado y confirmado en MySQL.
@@ -180,6 +216,7 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Contact'}
+              example: *sampleContact
         '400':
           description: El cuerpo está vacío, contiene JSON inválido o su valor raíz no es un objeto.
           headers: *contactHeaders
@@ -194,6 +231,10 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/DuplicateContactError'}
+              example: &sampleDuplicate
+                message: Ya existe un contacto con ese dato.
+                request_id: *sampleRequestId
+                errors: {email: El email ya está registrado.}
         '413':
           $ref: '#/components/responses/ContentTooLarge'
         '415':
@@ -206,6 +247,12 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ContactValidationError'}
+              example: &sampleValidation
+                message: Revisa los campos indicados.
+                request_id: *sampleRequestId
+                errors:
+                  name: El nombre es obligatorio.
+                  phone: El teléfono debe comenzar con 09 y contener nueve dígitos del 0 al 9.
         '500':
           description: Error interno, incluida la imposibilidad de conectar a MySQL.
           headers: *contactHeaders
@@ -223,6 +270,7 @@ paths:
     get:
       summary: Consultar un contacto
       operationId: getContact
+      tags: [Contactos]
       responses:
         '200':
           description: Contacto actual con la etiqueta fuerte de su representación JSON.
@@ -235,14 +283,18 @@ paths:
             Content-Security-Policy: {$ref: '#/components/headers/SameOriginCsp'}
             ETag:
               required: true
+              description: Huella de los bytes de esta representación JSON. Copiá la etiqueta completa en If-Match.
               schema: {$ref: '#/components/schemas/ContactTag'}
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Contact'}
+              example: *sampleContact
         '400':
           description: Identificador inválido, con un mensaje en errors.id.
           headers: *contactHeaders
-          content: *contactErrorContent
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ContactIdError'}
         '404': &contactItemNotFound
           description: El contacto no existe.
           headers: *contactHeaders
@@ -254,16 +306,18 @@ paths:
     put:
       summary: Reemplazar los campos editables de un contacto
       operationId: updateContact
+      tags: [Contactos]
+      description: Reemplaza name, email y phone. Exige la etiqueta devuelta por el GET individual.
       parameters: &contactWriteParameters
         - name: If-Match
           in: header
           required: true
-          description: Una única etiqueta fuerte del GET individual. Se rechazan comodines, etiquetas débiles y listas o cabeceras repetidas.
+          description: |
+            Pegá el valor de ETag devuelto por el GET individual, con comillas dobles.
+            Se admite una sola etiqueta fuerte. Se rechazan comodines, etiquetas débiles,
+            listas y cabeceras repetidas.
           schema: {$ref: '#/components/schemas/ContactTag'}
-        - name: Origin
-          in: header
-          description: Si se incluye, debe ser un origen HTTP o HTTPS de la lista APP_ALLOWED_ORIGINS.
-          schema: {type: string}
+        - $ref: '#/components/parameters/Origin'
       requestBody:
         description: |
           Objeto JSON UTF-8 de hasta 8192 bytes. Content-Type admite el parámetro opcional charset=UTF-8.
@@ -272,15 +326,20 @@ paths:
         content:
           application/json:
             schema: {$ref: '#/components/schemas/CreateContact'}
+            example: {name: Lucía Peña Rivera, email: lucia.demo@example.invalid, phone: null}
       responses:
         '200':
-          description: Contacto persistido. Se conservan el identificador y la fecha original. Si los valores normalizados no cambian, se devuelve el contacto actual.
+          description: |
+            Contacto persistido. Se conservan el identificador y la fecha original.
+            Si los valores normalizados coinciden, se devuelve el contacto sin actualizar la fila.
+            Consultá el GET individual para leer el ETag después de editar.
           headers: *contactHeaders
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Contact'}
+              example: {id: 27, name: Lucía Peña Rivera, email: lucia.demo@example.invalid, phone: null, created_at: '2026-11-20T14:30:00+00:00'}
         '400':
-          description: ID o If-Match inválido, o cuerpo vacío, con JSON inválido en UTF-8 o con una raíz distinta a un objeto.
+          description: ID inválido (errors.id), If-Match inválido o cuerpo sin un objeto JSON válido en UTF-8.
           headers: *contactHeaders
           content: *contactErrorContent
         '403': &contactItemOriginNotAllowed
@@ -294,10 +353,14 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/DuplicateContactError'}
+              example: *sampleDuplicate
         '412': &contactItemStale
-          description: If-Match ya no coincide con la versión actual. Consultá el contacto antes de volver a enviar la operación.
+          description: If-Match ya no coincide con el contenido actual. Consultá el contacto antes de reenviar la operación.
           headers: *contactHeaders
-          content: *contactErrorContent
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+              example: {message: 'El contacto cambió. Volvé a consultarlo antes de continuar.', request_id: *sampleRequestId}
         '413':
           $ref: '#/components/responses/ContentTooLarge'
         '415':
@@ -310,14 +373,19 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ContactValidationError'}
+              example: *sampleValidation
         '428': &contactItemMissingPrecondition
           description: Falta If-Match. Consultá el contacto para obtener la etiqueta.
           headers: *contactHeaders
-          content: *contactErrorContent
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+              example: {message: 'Consultá el contacto y enviá su etiqueta en la cabecera If-Match.', request_id: *sampleRequestId}
         '500': *contactItemFailure
     delete:
       summary: Eliminar un contacto de forma definitiva
       operationId: deleteContact
+      tags: [Contactos]
       description: La solicitud se envía sin cuerpo.
       parameters: *contactWriteParameters
       responses:
@@ -325,7 +393,7 @@ paths:
           description: Eliminación confirmada. La respuesta no tiene cuerpo.
           headers: *contactHeaders
         '400':
-          description: ID o If-Match inválido, o se recibió un cuerpo.
+          description: ID inválido (errors.id), If-Match inválido o cuerpo no vacío.
           headers: *contactHeaders
           content: *contactErrorContent
         '403': *contactItemOriginNotAllowed
@@ -334,6 +402,15 @@ paths:
         '428': *contactItemMissingPrecondition
         '500': *contactItemFailure
 components:
+  parameters:
+    Origin:
+      name: Origin
+      in: header
+      description: |
+        Si se envía, debe ser un único origen HTTP o HTTPS de APP_ALLOWED_ORIGINS.
+        Se aceptan solicitudes sin Origin. Desde el navegador, esta cabecera la controla
+        el propio navegador. Dejá el campo vacío en Try it out para usar su comportamiento normal.
+      schema: {type: string}
   responses:
     ContentTooLarge:
       description: |
@@ -380,7 +457,9 @@ components:
       pattern: '^[a-f0-9]{32}$'
     ContactTag:
       type: string
-      description: SHA-256 hexadecimal en minúsculas, entre comillas dobles.
+      description: |
+        SHA-256 hexadecimal en minúsculas, entre comillas dobles. Si el contacto vuelve a
+        tener exactamente la misma representación, vuelve a tener la misma etiqueta.
       minLength: 66
       maxLength: 66
       pattern: '^"[a-f0-9]{64}"$'
@@ -391,14 +470,24 @@ components:
         name:
           type: string
           minLength: 1
-          description: Letras Unicode y espacios ASCII. De 1 a 150 caracteres después del recorte exterior de espacios ASCII y la normalización NFC.
+          description: |
+            Letras Unicode y espacios ASCII. Se recortan los espacios ASCII exteriores,
+            se conservan los interiores y se aplica NFC. El resultado debe tener entre
+            1 y 150 puntos de código. No se aceptan tabulaciones ni saltos de línea.
         email:
           type: string
           minLength: 1
           maxLength: 254
-          description: Email ASCII con parte local dot-atom de hasta 64 caracteres y un dominio con al menos un punto. Las etiquetas del dominio admiten hasta 63 caracteres.
+          description: |
+            Email ASCII con parte local dot-atom de hasta 64 caracteres y un dominio
+            con al menos un punto. Las etiquetas del dominio admiten hasta 63 caracteres
+            y pueden contener guiones en el interior. Se rechazan espacios, incluso en
+            los extremos. Se guarda en minúsculas y es único.
         phone:
-          description: La omisión, el valor nulo y la cadena vacía se guardan como null.
+          description: |
+            Nueve dígitos ASCII con prefijo 09, sin espacios. Cada número informado
+            debe ser único. La omisión, el valor nulo y la cadena vacía se guardan como
+            null y pueden repetirse entre contactos.
           oneOf:
             - {type: 'null'}
             - {type: string, const: ''}
@@ -422,7 +511,7 @@ components:
         request_id: {$ref: '#/components/schemas/RequestId'}
         errors:
           type: object
-          description: Mensajes públicos por campo en errores de validación, conflictos de unicidad o parámetros de consulta inválidos.
+          description: Mensajes públicos por campo en errores de validación, conflictos de unicidad o parámetros inválidos.
           minProperties: 1
           additionalProperties: {type: string, minLength: 1}
     PageError:
@@ -445,6 +534,16 @@ components:
               additionalProperties: false
               properties:
                 search: {type: string}
+    ContactIdError:
+      allOf:
+        - $ref: '#/components/schemas/Error'
+        - required: [errors]
+          properties:
+            errors:
+              required: [id]
+              additionalProperties: false
+              properties:
+                id: {type: string}
     DuplicateContactError:
       allOf:
         - $ref: '#/components/schemas/Error'

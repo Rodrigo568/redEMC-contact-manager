@@ -24,12 +24,17 @@ final class SecurityHeadersMiddleware implements MiddlewareInterface
 
     public function apply(RequestContext $context, ResponseInterface $response): ResponseInterface
     {
+        $csp = self::CSP;
+        if ($context->route === '/docs' && $response->getStatusCode() === 200) {
+            $csp .= "; img-src 'self' data:";
+        }
+
         return $response
             ->withHeader('X-Request-ID', $context->id)
             ->withHeader('X-Content-Type-Options', 'nosniff')
             ->withHeader('Referrer-Policy', 'no-referrer')
             ->withHeader('X-Frame-Options', 'DENY')
-            ->withHeader('Content-Security-Policy', self::CSP)
+            ->withHeader('Content-Security-Policy', $csp)
             ->withHeader('Cache-Control', 'no-store');
     }
 }

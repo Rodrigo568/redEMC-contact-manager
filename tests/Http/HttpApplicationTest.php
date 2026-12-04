@@ -71,10 +71,13 @@ final class HttpApplicationTest extends TestCase
         self::assertSame('text/html; charset=utf-8', $response->getHeaderLine('Content-Type'));
         $html = (string) $response->getBody();
         self::assertStringContainsString('<h1>Contactos</h1>', $html);
-        self::assertStringContainsString('id="contact-name" name="name" type="text" required', $html);
-        self::assertStringContainsString('id="contact-email" name="email" type="text" required', $html);
-        self::assertStringContainsString('inputmode="email" autocomplete="email"', $html);
-        self::assertStringContainsString('id="contact-form" method="post" action="/api/contacts" novalidate', $html);
+        self::assertMatchesRegularExpression('/id="contact-name"\s+name="name"\s+type="text"\s+required/', $html);
+        self::assertMatchesRegularExpression('/id="contact-email"\s+name="email"\s+type="text"\s+required/', $html);
+        self::assertMatchesRegularExpression('/inputmode="email"\s+autocomplete="email"/', $html);
+        self::assertMatchesRegularExpression(
+            '~id="contact-form"\s+method="post"\s+action="/api/contacts"\s+novalidate~',
+            $html,
+        );
         self::assertStringContainsString('/assets/js/contacts.js', $html);
         self::assertStringContainsString('/assets/js/theme.js', $html);
         self::assertStringContainsString('id="contact-row-template"', $html);
@@ -86,6 +89,36 @@ final class HttpApplicationTest extends TestCase
         $records = $this->logRecords();
         self::assertCount(1, $records);
         self::assertLogMatches($records[0], $response, 'GET', '/');
+    }
+
+    public function testServesSwaggerUiAndTheCanonicalContractWithoutProbingMysql(): void
+    {
+        $application = $this->application(
+            static fn (): bool => throw new RuntimeException('Unexpected database probe.'),
+        );
+        $documentation = $application->handle(fn () => $this->request('GET', '/docs?url=ignored'));
+        $specification = $application->handle(fn () => $this->request('GET', '/docs/openapi.yaml'));
+
+        self::assertSame(200, $documentation->getStatusCode());
+        self::assertSame('text/html; charset=utf-8', $documentation->getHeaderLine('Content-Type'));
+        $html = (string) $documentation->getBody();
+        self::assertStringContainsString('id="swagger-ui"', $html);
+        self::assertStringContainsString('/assets/third-party/swagger-ui/5.36.0/swagger-ui-bundle.js', $html);
+        self::assertStringContainsString('href="/docs/openapi.yaml"', $html);
+        self::assertSecurityHeaders($documentation, "; img-src 'self' data:");
+
+        self::assertSame(200, $specification->getStatusCode());
+        self::assertSame('application/yaml; charset=utf-8', $specification->getHeaderLine('Content-Type'));
+        $canonical = file_get_contents(dirname(__DIR__, 2) . '/docs/openapi.yaml');
+        self::assertIsString($canonical);
+        self::assertSame($canonical, (string) $specification->getBody());
+        self::assertSecurityHeaders($specification);
+
+        $records = $this->logRecords();
+        self::assertCount(2, $records);
+        self::assertLogMatches($records[0], $documentation, 'GET', '/docs');
+        self::assertLogMatches($records[1], $specification, 'GET', '/docs/openapi.yaml');
+        self::assertStringNotContainsString('ignored', $this->logText());
     }
 
     public function testExactRoutesTakePrecedenceOverAnItemRouteEvenWhenTheyRejectTheMethod(): void
@@ -264,6 +297,12 @@ final class HttpApplicationTest extends TestCase
         yield 'unrecognized method on the health route' => [
             'FIXTURE-UNKNOWN', '/health', 405, 'Método no permitido.', null, '/health', 'method_not_allowed',
         ];
+        yield 'method outside the documentation route' => [
+            'POST', '/docs', 405, 'Método no permitido.', 'POST', '/docs', 'method_not_allowed',
+        ];
+        yield 'private documentation' => [
+            'GET', '/docs/SECURITY.md', 404, 'Recurso no encontrado.', 'GET', null, 'route_not_found',
+        ];
     }
 
     /** @param (Closure(): bool)|null $probe */
@@ -297,7 +336,7 @@ final class HttpApplicationTest extends TestCase
         );
     }
 
-    private static function assertSecurityHeaders(ResponseInterface $response): string
+    private static function assertSecurityHeaders(ResponseInterface $response, string $cspSuffix = ''): string
     {
         $id = $response->getHeaderLine('X-Request-ID');
         self::assertSame([$id], $response->getHeader('X-Request-ID'));
@@ -308,7 +347,7 @@ final class HttpApplicationTest extends TestCase
             'Referrer-Policy' => 'no-referrer',
             'X-Frame-Options' => 'DENY',
             'Content-Security-Policy' => "default-src 'self'; base-uri 'none'; object-src 'none'; "
-                . "frame-ancestors 'none'; form-action 'self'",
+                . "frame-ancestors 'none'; form-action 'self'" . $cspSuffix,
         ];
         foreach ($headers as $header => $value) {
             self::assertSame([$value], $response->getHeader($header), $header);

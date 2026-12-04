@@ -49,6 +49,7 @@ services:
     volumes:
       - ./src:/app/src:ro
       - ./public:/app/public:ro
+      - ./docs/openapi.yaml:/app/docs/openapi.yaml:ro
     healthcheck:
       test:
         [

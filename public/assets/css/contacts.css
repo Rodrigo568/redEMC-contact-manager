@@ -21,8 +21,12 @@
     --success-soft: #e9f7ef;
     --warning: #80500d;
     --warning-soft: #fff4df;
+    --app-width: 75rem;
+    --app-gutter: clamp(1rem, 3vw, 2rem);
+    --header-padding: .875rem;
     --control-size: 2.75rem;
     --control-radius: .375rem;
+    --theme-toggle-width: 3.375rem;
     --focus: var(--primary);
     --transition: 140ms ease-out;
     color-scheme: light;
@@ -51,10 +55,10 @@ body {
     --bs-body-bg: var(--canvas);
     --bs-body-color: var(--text);
     --bs-body-line-height: 1.5;
+    position: relative;
 }
 
 :where(a, button, input):focus-visible,
-#content:focus-visible,
 #directory-title:focus-visible {
     outline: 2px solid var(--focus);
     outline-offset: 3px;
@@ -68,17 +72,8 @@ body {
 }
 
 .app-container {
-    max-width: 75rem;
-    padding-inline: clamp(1rem, 3vw, 2rem);
-}
-
-.skip-link:focus {
-    position: absolute;
-    z-index: 1;
-    inset: .5rem auto auto .5rem;
-    padding: .5rem 1rem;
-    background: var(--surface);
-    color: var(--primary);
+    max-width: var(--app-width);
+    padding-inline: var(--app-gutter);
 }
 
 .app-header {
@@ -92,9 +87,9 @@ body {
 }
 
 .header-layout {
-    justify-content: space-between;
-    gap: 1rem;
-    padding-block: .875rem;
+    min-height: calc(var(--control-size) + 2 * var(--header-padding));
+    padding-block: var(--header-padding);
+    padding-inline-end: calc(var(--app-gutter) + var(--theme-toggle-width) + 1rem);
 }
 
 .app-title {
@@ -117,8 +112,10 @@ body {
 }
 
 .theme-picker {
-    position: relative;
-    flex: none;
+    position: absolute;
+    inset-block-start: var(--header-padding);
+    inset-inline-end: max(var(--app-gutter), calc((100% - var(--app-width)) / 2 + var(--app-gutter)));
+    width: auto;
 }
 
 .theme-toggle {
@@ -126,7 +123,7 @@ body {
     align-items: center;
     justify-content: center;
     gap: .25rem;
-    width: 3.375rem;
+    width: var(--theme-toggle-width);
     height: var(--control-size);
     padding: 0;
     border: 1px solid var(--field-border);
