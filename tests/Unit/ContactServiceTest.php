@@ -19,7 +19,13 @@ final class ContactServiceTest extends TestCase
 {
     public function testNormalizesEditableValuesBeforeUpdating(): void
     {
-        $updated = new Contact(7, 'María Peña', 'uno@example.invalid', null, new DateTimeImmutable('2025-01-01T00:00:00Z'));
+        $updated = new Contact(
+            7,
+            'María Peña',
+            'uno@example.invalid',
+            null,
+            new DateTimeImmutable('2025-01-01T00:00:00Z'),
+        );
         $fingerprint = str_repeat('a', 64);
         $repository = $this->createMock(ContactRepository::class);
         $repository->expects(self::once())->method('update')

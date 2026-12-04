@@ -45,7 +45,9 @@ final class ContactSearchValidator
             throw new InvalidContactSearchException('La búsqueda debe estar codificada en UTF-8.');
         }
         if (preg_match('/[\p{Cc}\x{2028}\x{2029}]/u', $term) === 1) {
-            throw new InvalidContactSearchException('Ingresá la búsqueda en una sola línea, sin caracteres de control.');
+            throw new InvalidContactSearchException(
+                'Ingresá la búsqueda en una sola línea, sin caracteres de control.',
+            );
         }
 
         $normalized = Normalizer::normalize($term, Normalizer::FORM_C);

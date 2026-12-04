@@ -47,9 +47,11 @@ final readonly class ContactWriteRequest
 
         $stream = $request->getBody();
         $body = '';
-        while (!$stream->eof() && strlen($body) <= self::MAX_BODY_BYTES) {
+        $atEnd = $stream->eof();
+        while (!$atEnd && strlen($body) <= self::MAX_BODY_BYTES) {
             $chunk = $stream->read(self::MAX_BODY_BYTES + 1 - strlen($body));
-            if ($chunk === '' && !$stream->eof()) {
+            $atEnd = $stream->eof();
+            if ($chunk === '' && !$atEnd) {
                 return $this->errors->respond($context, ErrorCode::InvalidJson);
             }
             $body .= $chunk;

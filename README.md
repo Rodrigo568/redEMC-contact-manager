@@ -278,6 +278,14 @@ npm --prefix tests/Frontend audit --package-lock-only
 
 La [revisión de seguridad](docs/SECURITY.md) describe los avisos de la imagen, la verificación de los recursos frontend locales y el escaneo manual con Trivy.
 
+Para revisar el código PHP de la aplicación y de las pruebas, ejecutá estos comandos desde la raíz. PHPStan usa el nivel 10 definido en `phpstan.neon.dist`, PHP_CodeSniffer comprueba PSR-12 y Composer verifica la correspondencia entre clases y rutas según PSR-4. Los tres controles se ejecutan en el entorno de testing con PHP 8.4 y sin arrancar MySQL.
+
+```sh
+docker compose -f compose.test.yaml run --build --rm --no-deps -T tests composer analyse
+docker compose -f compose.test.yaml run --rm --no-deps -T tests composer lint:style
+docker compose -f compose.test.yaml run --rm --no-deps -T tests composer dump-autoload --optimize --strict-psr
+```
+
 Para ejecutar las pruebas unitarias del validador y el servicio de contactos desde la raíz del repositorio, usa la imagen PHP 8.4 con las extensiones `intl` y `mbstring`. La suite usa un repositorio simulado.
 
 ```sh
@@ -292,7 +300,7 @@ Desde la raíz del repositorio, ejecuta la suite PHPUnit de la base HTTP. Usa la
 docker compose -f compose.test.yaml run --build --rm --no-deps -T tests composer test:http
 ```
 
-La suite HTTP completó 15 pruebas y 307 aserciones con PHP 8.4.28 y PHPUnit 13.4.8.
+La suite HTTP completó 15 pruebas y 318 aserciones con PHP 8.4.28 y PHPUnit 13.4.8.
 
 Para la suite de persistencia, el servicio `tests` invoca `composer test:integration` y su código de salida indica el resultado.
 
@@ -306,7 +314,7 @@ MySQL se inicia en memoria, en una red interna y sin publicar puertos. Aplica `d
 docker compose -f compose.test.yaml down
 ```
 
-La ejecución local con PHP 8.4.28, PHPUnit 13.4.8 y MySQL 8.4.13 completó 26 pruebas y 139 aserciones.
+La ejecución local con PHP 8.4.28, PHPUnit 13.4.8 y MySQL 8.4.13 completó 26 pruebas y 147 aserciones.
 
 La suite de la API pasa por Apache y PHP reales, y comprueba las filas en MySQL. El perfil `api` usa el esquema de producción en una base en memoria sin puertos publicados. Un segundo Apache apunta a un MySQL inaccesible para probar los rechazos tempranos y el error 500. El proyecto de pruebas tiene un volumen propio para capturar y verificar los logs.
 
@@ -318,7 +326,7 @@ La suite de la API pasa por Apache y PHP reales, y comprueba las filas en MySQL.
 )
 ```
 
-Con PHP 8.4.28, PHPUnit 13.4.8 y MySQL 8.4.13, la suite de la API completó 76 pruebas y 2987 aserciones. Las cuatro suites completaron 214 pruebas y 3567 aserciones.
+Con PHP 8.4.28, PHPUnit 13.4.8 y MySQL 8.4.13, la suite de la API completó 76 pruebas y 3081 aserciones. Las cuatro suites completaron 214 pruebas y 3680 aserciones.
 
 Pruebas del frontend en macOS
 -----------------------------

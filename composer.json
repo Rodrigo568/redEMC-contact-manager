@@ -14,7 +14,9 @@
         "monolog/monolog": "^3.13"
     },
     "require-dev": {
-        "phpunit/phpunit": "^13.4"
+        "phpstan/phpstan": "^2.3.7",
+        "phpunit/phpunit": "^13.4",
+        "squizlabs/php_codesniffer": "^4.0.4"
     },
     "autoload": {
         "psr-4": {
@@ -27,6 +29,8 @@
         }
     },
     "scripts": {
+        "analyse": "@php vendor/bin/phpstan analyse --configuration=phpstan.neon.dist --no-progress --memory-limit=512M",
+        "lint:style": "@php vendor/bin/phpcs --standard=PSR12 src public tests",
         "test:unit": "@php vendor/bin/phpunit --testsuite unit",
         "test:http": "@php vendor/bin/phpunit --testsuite http",
         "test:integration": "@php vendor/bin/phpunit --testsuite integration",

@@ -103,7 +103,8 @@ final readonly class ContactItemController implements RequestHandlerInterface
         #[SensitiveParameter] string $fingerprint,
     ): ResponseInterface {
         $body = $request->getBody();
-        if (!$body->eof() && ($body->read(1) !== '' || !$body->eof())) {
+        $firstByte = $body->eof() ? '' : $body->read(1);
+        if ($firstByte !== '' || !$body->eof()) {
             return $this->errors->respond(RequestContext::fromRequest($request), ErrorCode::UnexpectedBody);
         }
 

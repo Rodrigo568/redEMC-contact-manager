@@ -41,8 +41,10 @@ final class PdoContactRepositoryTest extends TestCase
 
     public function testPersistsAndReturnsTheCommittedContactWithUtcTimestamp(): void
     {
-        self::assertSame('+00:00', $this->connection->query('SELECT @@session.time_zone')->fetchColumn());
-        $before = (int) $this->connection->query('SELECT UNIX_TIMESTAMP()')->fetchColumn();
+        $timeZone = IntegrationDatabase::query($this->connection, 'SELECT @@session.time_zone')->fetchColumn();
+        self::assertSame('+00:00', $timeZone);
+        $before = IntegrationDatabase::query($this->connection, 'SELECT UNIX_TIMESTAMP()')->fetchColumn();
+        self::assertIsInt($before);
         $timezone = date_default_timezone_get();
         date_default_timezone_set('America/Montevideo');
 
@@ -58,9 +60,11 @@ final class PdoContactRepositoryTest extends TestCase
         );
         $select->execute(['id' => $contact->id]);
         $row = $select->fetch();
-        $after = (int) $otherConnection->query('SELECT UNIX_TIMESTAMP()')->fetchColumn();
+        $after = IntegrationDatabase::query($otherConnection, 'SELECT UNIX_TIMESTAMP()')->fetchColumn();
+        self::assertIsInt($after);
 
         self::assertIsArray($row);
+        self::assertIsInt($row['epoch']);
         self::assertGreaterThan(0, $contact->id);
         self::assertSame('María Núñez', $contact->name);
         self::assertSame('maria@example.invalid', $contact->email);
@@ -69,7 +73,7 @@ final class PdoContactRepositoryTest extends TestCase
         self::assertSame($contact->email, $row['email']);
         self::assertSame($contact->phone, $row['phone']);
         self::assertSame('UTC', $contact->createdAt->getTimezone()->getName());
-        self::assertSame((int) $row['epoch'], $contact->createdAt->getTimestamp());
+        self::assertSame($row['epoch'], $contact->createdAt->getTimestamp());
         self::assertGreaterThanOrEqual($before, $contact->createdAt->getTimestamp());
         self::assertLessThanOrEqual($after, $contact->createdAt->getTimestamp());
         self::assertFalse($this->connection->inTransaction());
@@ -91,8 +95,11 @@ final class PdoContactRepositoryTest extends TestCase
 
         self::assertNull($omitted->phone);
         self::assertNull($explicitNull->phone);
-        $total = $this->connection->query('SELECT COUNT(*) FROM contacts WHERE phone IS NULL')->fetchColumn();
-        self::assertSame(2, (int) $total);
+        $total = IntegrationDatabase::query(
+            $this->connection,
+            'SELECT COUNT(*) FROM contacts WHERE phone IS NULL',
+        )->fetchColumn();
+        self::assertSame(2, $total);
     }
 
     #[DataProvider('duplicateContacts')]
@@ -212,14 +219,15 @@ final class PdoContactRepositoryTest extends TestCase
         $email = $this->repository->create('Lucía', 'pena+tag@example.invalid', '091234567');
         $multiple = $this->repository->create('Peña', 'pena@example.invalid');
 
-        foreach ([
+        $matches = [
             ['JOSE', [$name->id]],
             ['PENA', [$multiple->id, $email->id, $name->id]],
             ['PEÑA', [$multiple->id, $name->id]],
             ['NA+TAG', [$email->id]],
             ['12345', [$email->id]],
             ['SIN COINCIDENCIAS', []],
-        ] as [$search, $ids]) {
+        ];
+        foreach ($matches as [$search, $ids]) {
             $result = $this->repository->paginate(1, $search);
             self::assertSame($ids, self::contactIds($result['contacts']), $search);
             self::assertSame(count($ids), $result['total'], $search);
@@ -257,7 +265,10 @@ final class PdoContactRepositoryTest extends TestCase
         self::assertSame(1, $page['total']);
         self::assertSame([$contact->id], self::contactIds($page['contacts']));
         self::assertSame(2, $otherRepository->paginate(1, $search)['total']);
-        $session = $this->connection->query('SELECT @@session.transaction_isolation AS isolation_level')->fetch();
+        $session = IntegrationDatabase::query(
+            $this->connection,
+            'SELECT @@session.transaction_isolation AS isolation_level',
+        )->fetch();
         self::assertSame(['isolation_level' => 'READ-COMMITTED'], $session);
     }
 
@@ -333,7 +344,7 @@ final class PdoContactRepositoryTest extends TestCase
         self::assertSame(RuntimeException::class, $failure::class);
         self::assertNull($failure->getPrevious());
         self::assertFalse($insertOnlyConnection->inTransaction());
-        $insertId = $insertOnlyConnection->query('SELECT LAST_INSERT_ID()')->fetchColumn();
+        $insertId = IntegrationDatabase::query($insertOnlyConnection, 'SELECT LAST_INSERT_ID()')->fetchColumn();
         self::assertGreaterThan(0, (int) $insertId);
         self::assertSame(0, $this->repository->paginate(1)['total']);
     }
@@ -418,6 +429,7 @@ final class PdoContactRepositoryTest extends TestCase
 
         try {
             $this->modifyContact($first, $contact);
+            self::assertIsResource($process);
             self::assertSame($expectedFailure . PHP_EOL, fgets($pipes[1]));
             self::assertSame(0, proc_close($process));
         } finally {
@@ -434,8 +446,9 @@ final class PdoContactRepositoryTest extends TestCase
         if ($first === 'delete') {
             self::assertNull($actual);
         } else {
-            self::assertSame('First writer', $actual?->name);
-            self::assertSame('first-writer@example.invalid', $actual?->email);
+            self::assertInstanceOf(Contact::class, $actual);
+            self::assertSame('First writer', $actual->name);
+            self::assertSame('first-writer@example.invalid', $actual->email);
         }
     }
 
@@ -457,7 +470,13 @@ final class PdoContactRepositoryTest extends TestCase
         if ($operation === 'delete') {
             $this->repository->delete($contact->id, self::tag($contact));
         } else {
-            $this->repository->update($contact->id, 'First writer', 'first-writer@example.invalid', null, self::tag($contact));
+            $this->repository->update(
+                $contact->id,
+                'First writer',
+                'first-writer@example.invalid',
+                null,
+                self::tag($contact),
+            );
         }
     }
 

@@ -44,6 +44,10 @@ jobs:
         run: >-
           docker compose -f compose.test.yaml run --build --rm --no-deps -T tests
           sh -ec 'composer validate --strict && composer test:unit'
+      - name: Check PSR-4, PSR-12 and PHPStan
+        run: >-
+          docker compose -f compose.test.yaml run --rm --no-deps -T tests
+          sh -ec 'composer dump-autoload --optimize --strict-psr && composer lint:style && composer analyse'
       - name: Run HTTP PHPUnit tests
         run: docker compose -f compose.test.yaml run --rm --no-deps -T tests composer test:http
       - name: Audit locked Composer dependencies

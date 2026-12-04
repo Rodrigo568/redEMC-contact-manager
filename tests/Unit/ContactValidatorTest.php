@@ -64,6 +64,7 @@ final class ContactValidatorTest extends TestCase
         self::assertSame(strtolower($email), $contact->email);
     }
 
+    /** @param array{phone?: string|null} $phoneFields */
     #[DataProvider('emptyPhones')]
     public function testNormalizesOptionalPhoneToNull(array $phoneFields): void
     {
@@ -76,7 +77,7 @@ final class ContactValidatorTest extends TestCase
         self::assertNull($contact->phone);
     }
 
-    /** @return iterable<string, array{array<string, mixed>}> */
+    /** @return iterable<string, array{array{phone?: string|null}}> */
     public static function emptyPhones(): iterable
     {
         yield 'omitted' => [[]];

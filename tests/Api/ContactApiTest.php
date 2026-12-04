@@ -42,16 +42,24 @@ final class ContactApiTest extends TestCase
             'Content-Type: Application/JSON; charset="UTF-8"',
         ])['body'];
 
-        $row = $this->connection->query('SELECT id, name, email, phone, created_at FROM contacts')->fetch(PDO::FETCH_ASSOC);
+        $row = IntegrationDatabase::query(
+            $this->connection,
+            'SELECT id, name, email, phone, created_at FROM contacts',
+        )->fetch(PDO::FETCH_ASSOC);
         self::assertIsArray($row);
+        self::assertIsInt($row['id']);
+        self::assertIsString($row['created_at']);
         self::assertSame([
-            'id' => (int) $row['id'],
+            'id' => $row['id'],
             'name' => 'María  Núñez',
             'email' => 'demo.test+alta@example.invalid',
             'phone' => '091234567',
             'created_at' => str_replace(' ', 'T', $row['created_at']) . '+00:00',
         ], $contact);
-        self::assertMatchesRegularExpression('/\A\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+00:00\z/', $contact['created_at']);
+        self::assertMatchesRegularExpression(
+            '/\A\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+00:00\z/',
+            $contact['created_at'],
+        );
         self::assertNotSame(843, $contact['id']);
         self::assertSame([$contact], $this->request(200)['body']['data']);
         self::assertSame(1, $this->contactCount());
@@ -66,14 +74,17 @@ final class ContactApiTest extends TestCase
         }
 
         self::assertSame(3, $this->contactCount());
-        $phones = $this->connection->query('SELECT phone FROM contacts')->fetchAll(PDO::FETCH_COLUMN);
+        $phones = IntegrationDatabase::query(
+            $this->connection,
+            'SELECT phone FROM contacts',
+        )->fetchAll(PDO::FETCH_COLUMN);
         self::assertSame([null, null, null], $phones);
     }
 
     public function testReportsBothUniqueConstraintsWithoutChangingTheStoredContacts(): void
     {
         $this->post(self::FIXTURE + ['phone' => '091234567']);
-        $before = $this->connection->query('SELECT * FROM contacts')->fetchAll();
+        $before = IntegrationDatabase::query($this->connection, 'SELECT * FROM contacts')->fetchAll();
 
         $email = $this->post(['email' => 'FIXTURE@EXAMPLE.INVALID'] + self::FIXTURE, status: 409);
         self::assertSame(['email' => 'El email ya está registrado.'], $email['body']['errors']);
@@ -82,7 +93,7 @@ final class ContactApiTest extends TestCase
             'email' => 'different@example.invalid', 'phone' => '091234567',
         ] + self::FIXTURE, status: 409);
         self::assertSame(['phone' => 'El teléfono ya está registrado.'], $phone['body']['errors']);
-        self::assertSame($before, $this->connection->query('SELECT * FROM contacts')->fetchAll());
+        self::assertSame($before, IntegrationDatabase::query($this->connection, 'SELECT * FROM contacts')->fetchAll());
     }
 
     /** @param list<string> $headers */
@@ -103,6 +114,10 @@ final class ContactApiTest extends TestCase
         yield 'chunked' => [self::CHUNKED_JSON];
     }
 
+    /**
+     * @param list<string> $headers
+     * @param array<string, string>|null $errors
+     */
     #[DataProvider('rejectedPosts')]
     public function testRejectsInvalidPostsWithAndWithoutDatabaseConnectivity(
         int $status,
@@ -207,6 +222,7 @@ final class ContactApiTest extends TestCase
             'email' => "test'%_!+tag@example.invalid",
             'phone' => '091234567',
         ])['body'];
+        self::assertIsInt($matching['id']);
         $this->post(['name' => 'María Peña', 'email' => 'testa@example.invalid']);
 
         foreach ([" MARI\u{0301}A  PEN\u{0303}A ", "T'%_!+TAG", '12345'] as $search) {
@@ -221,7 +237,7 @@ final class ContactApiTest extends TestCase
     {
         $markup = '<em data-demo-probe>Contacto</em>';
         $rejected = $this->post(['name' => $markup] + self::FIXTURE, status: 422);
-        self::assertArrayHasKey('name', $rejected['body']['errors']);
+        self::assertArrayHasKey('name', self::fieldErrors($rejected['body']));
         self::assertStringNotContainsString('data-demo-probe', $rejected['raw']);
         self::assertSame(0, $this->contactCount());
 
@@ -233,7 +249,7 @@ final class ContactApiTest extends TestCase
         self::assertSame([$item['body']], $this->request(200)['body']['data']);
 
         $reflected = $this->request(400, path: self::PATH . '?page=' . rawurlencode($markup));
-        self::assertArrayHasKey('page', $reflected['body']['errors']);
+        self::assertArrayHasKey('page', self::fieldErrors($reflected['body']));
         self::assertStringNotContainsString('data-demo-probe', $reflected['raw']);
     }
 
@@ -253,7 +269,7 @@ final class ContactApiTest extends TestCase
         foreach ([self::ONLINE, self::OFFLINE] as $host) {
             $response = $this->request(400, path: self::PATH . $query, host: $host);
             self::assertSame('Parámetro de búsqueda inválido.', $response['body']['message']);
-            self::assertSame(['search'], array_keys($response['body']['errors']));
+            self::assertSame(['search'], array_keys(self::fieldErrors($response['body'])));
         }
     }
 
@@ -274,7 +290,7 @@ final class ContactApiTest extends TestCase
     {
         foreach ([self::ONLINE, self::OFFLINE] as $host) {
             $page = $this->request(400, path: self::PATH . $query, host: $host);
-            self::assertSame(['page'], array_keys($page['body']['errors']));
+            self::assertSame(['page'], array_keys(self::fieldErrors($page['body'])));
         }
     }
 
@@ -302,6 +318,7 @@ final class ContactApiTest extends TestCase
     public function testReadsEditsAndDeletesTheContactWithRepresentationPreconditions(): void
     {
         $contact = $this->post([...self::FIXTURE, 'phone' => '091234567'])['body'];
+        self::assertIsInt($contact['id']);
         $path = self::PATH . '/' . $contact['id'];
         $initial = $this->request(200, path: $path);
         self::assertSame($contact, $initial['body']);
@@ -326,7 +343,9 @@ final class ContactApiTest extends TestCase
 
         $page = $this->request(200, path: self::PATH . '?search=Pena')['body'];
         self::assertSame([$updated['body']], $page['data']);
-        self::assertSame(1, $page['pagination']['total']);
+        $pagination = $page['pagination'];
+        self::assertIsArray($pagination);
+        self::assertSame(1, $pagination['total']);
         $this->put(412, $path, self::FIXTURE, $tag);
         $this->request(412, 'DELETE', $path, headers: ['If-Match: ' . $tag]);
         self::assertSame($updated['body'], $this->request(200, path: $path)['body']);
@@ -344,12 +363,13 @@ final class ContactApiTest extends TestCase
         $second = $this->post([
             'name' => 'Otro contacto', 'email' => 'second@example.invalid', 'phone' => '099876543',
         ])['body'];
+        self::assertIsInt($first['id']);
         $path = self::PATH . '/' . $first['id'];
         $tag = $this->tag($this->request(200, path: $path));
 
         foreach (['email', 'phone'] as $field) {
             $conflict = $this->put(409, $path, [...$first, 'name' => 'Nombre nuevo', $field => $second[$field]], $tag);
-            self::assertSame([$field], array_keys($conflict['body']['errors']));
+            self::assertSame([$field], array_keys(self::fieldErrors($conflict['body'])));
             $persisted = $this->request(200, path: $path);
             self::assertSame($first, $persisted['body']);
             self::assertSame($tag, $this->tag($persisted));
@@ -367,27 +387,29 @@ final class ContactApiTest extends TestCase
             'contacts_api_test',
             'local_test_api_password',
         );
-        self::assertSame('contacts_api_test@%', $runtime->query('SELECT CURRENT_USER()')->fetchColumn());
-        $grants = $runtime->query('SHOW GRANTS')->fetchAll(PDO::FETCH_COLUMN);
+        $account = IntegrationDatabase::query($runtime, 'SELECT CURRENT_USER()')->fetchColumn();
+        self::assertSame('contacts_api_test@%', $account);
+        $grants = IntegrationDatabase::query($runtime, 'SHOW GRANTS')->fetchAll(PDO::FETCH_COLUMN);
         self::assertSame([
             'GRANT USAGE ON *.* TO `contacts_api_test`@`%`',
             'GRANT SELECT, INSERT (`email`, `name`, `phone`), UPDATE (`email`, `name`, `phone`), DELETE'
                 . ' ON `contacts_test`.`contacts` TO `contacts_api_test`@`%`',
         ], $grants);
 
-        foreach ([
+        $forbiddenStatements = [
             'CREATE TABLE permissions_probe (id INT)' => 1142,
             "ALTER TABLE contacts COMMENT = ''" => 1142,
             'DROP TABLE contacts' => 1142,
             "CREATE USER 'permissions_probe'@'localhost' ACCOUNT LOCK" => 1227,
             "INSERT INTO contacts (id, name, email) VALUES (42, 'Prueba', 'probe@example.invalid')" => 1143,
             "UPDATE contacts SET created_at = '2025-01-01 00:00:00' WHERE id = 42" => 1143,
-        ] as $statement => $errorCode) {
+        ];
+        foreach ($forbiddenStatements as $statement => $errorCode) {
             try {
                 $runtime->exec($statement);
                 self::fail('The runtime account unexpectedly executed: ' . $statement);
             } catch (PDOException $exception) {
-                self::assertSame($errorCode, $exception->errorInfo[1], $statement);
+                self::assertSame($errorCode, $exception->errorInfo[1] ?? null, $statement);
             }
         }
     }
@@ -420,7 +442,10 @@ final class ContactApiTest extends TestCase
         );
         $deletion = $this->request(500, 'DELETE', $path, headers: [$tag], host: self::OFFLINE);
         foreach ([$detail, $edition, $deletion] as $result) {
-            self::assertSame(['message' => 'Ocurrió un error interno.', 'request_id' => $result['id']], $result['body']);
+            self::assertSame([
+                'message' => 'Ocurrió un error interno.',
+                'request_id' => $result['id'],
+            ], $result['body']);
         }
     }
 
@@ -428,7 +453,7 @@ final class ContactApiTest extends TestCase
     public function testRejectsInvalidContactIdentifiersBeforeOpeningMysql(string $pathId): void
     {
         $response = $this->request(400, path: self::PATH . '/' . $pathId, host: self::OFFLINE);
-        self::assertSame(['id'], array_keys($response['body']['errors']));
+        self::assertSame(['id'], array_keys(self::fieldErrors($response['body'])));
     }
 
     /** @return iterable<string, array{string}> */
@@ -445,7 +470,10 @@ final class ContactApiTest extends TestCase
         yield 'non-ASCII digit' => ['%D9%A1'];
     }
 
-    /** @param list<string> $headers */
+    /**
+     * @param non-empty-string $method
+     * @param list<string> $headers
+     */
     #[DataProvider('invalidItemRequests')]
     public function testRejectsInvalidItemWritesWithoutOpeningMysql(
         string $method,
@@ -456,11 +484,11 @@ final class ContactApiTest extends TestCase
     ): void {
         $response = $this->request($status, $method, self::PATH . '/1', $body, $headers, self::OFFLINE);
         if ($field !== null) {
-            self::assertArrayHasKey($field, $response['body']['errors']);
+            self::assertArrayHasKey($field, self::fieldErrors($response['body']));
         }
     }
 
-    /** @return iterable<string, array{0: string, 1: int, 2: list<string>, 3?: ?string, 4?: ?string}> */
+    /** @return iterable<string, array{0: non-empty-string, 1: int, 2: list<string>, 3?: ?string, 4?: ?string}> */
     public static function invalidItemRequests(): iterable
     {
         $strongTag = '"' . str_repeat('a', 64) . '"';
@@ -488,6 +516,7 @@ final class ContactApiTest extends TestCase
     public function testAcceptsPutAtTheExactJsonSizeLimit(array $headers): void
     {
         $id = $this->post(self::FIXTURE)['body']['id'];
+        self::assertIsInt($id);
         $path = self::PATH . '/' . $id;
         $tag = $this->tag($this->request(200, path: $path));
         $json = str_pad('{"name":"Otro nombre","email":"fixture@example.invalid"}', 8192);
@@ -527,7 +556,9 @@ final class ContactApiTest extends TestCase
             'Authorization: Bearer fixture-private-credential',
         ]);
         $invalid = $this->request(400, path: self::PATH . $query . '&search=another-private-term');
-        self::assertStringNotContainsString($term, $invalid['body']['errors']['search']);
+        $searchError = self::fieldErrors($invalid['body'])['search'] ?? null;
+        self::assertIsString($searchError);
+        self::assertStringNotContainsString($term, $searchError);
         $duplicate = $this->post($fixture, status: 409);
         $offlineGet = $this->request(500, host: self::OFFLINE);
         $offlineSearch = $this->request(500, path: self::PATH . $query, host: self::OFFLINE);
@@ -563,7 +594,9 @@ final class ContactApiTest extends TestCase
         $query = http_build_query(['page' => $page, 'search' => $search], encoding_type: PHP_QUERY_RFC3986);
         $body = $this->request(200, path: self::PATH . '?' . $query)['body'];
 
-        self::assertSame($ids, array_column($body['data'], 'id'));
+        $contacts = $body['data'];
+        self::assertIsArray($contacts);
+        self::assertSame($ids, array_column($contacts, 'id'));
         self::assertSame([
             'page' => $page, 'pageSize' => 8, 'total' => $total, 'totalPages' => (int) ceil($total / 8),
         ], $body['pagination']);
@@ -571,7 +604,22 @@ final class ContactApiTest extends TestCase
 
     private function contactCount(): int
     {
-        return (int) $this->connection->query('SELECT COUNT(*) FROM contacts')->fetchColumn();
+        $count = IntegrationDatabase::query($this->connection, 'SELECT COUNT(*) FROM contacts')->fetchColumn();
+        self::assertIsInt($count);
+
+        return $count;
+    }
+
+    /**
+     * @param array<array-key, mixed> $body
+     * @return array<array-key, mixed>
+     */
+    private static function fieldErrors(array $body): array
+    {
+        $errors = $body['errors'] ?? null;
+        self::assertIsArray($errors);
+
+        return $errors;
     }
 
     /** @param array{headers: array<string, list<string>>, raw: string} $response */
@@ -584,8 +632,8 @@ final class ContactApiTest extends TestCase
     }
 
     /**
-     * @param array<string, mixed> $fields
-     * @return array{id: string, body: array<string, mixed>, headers: array<string, list<string>>, raw: string}
+     * @param array<array-key, mixed> $fields
+     * @return array{id: string, body: array<array-key, mixed>, headers: array<string, list<string>>, raw: string}
      */
     private function put(int $status, string $path, array $fields, string $tag): array
     {
@@ -601,7 +649,7 @@ final class ContactApiTest extends TestCase
     /**
      * @param array<string, mixed> $fields
      * @param list<string> $headers
-     * @return array{id: string, body: array<string, mixed>, headers: array<string, list<string>>, raw: string}
+     * @return array{id: string, body: array<array-key, mixed>, headers: array<string, list<string>>, raw: string}
      */
     private function post(
         array $fields,
@@ -615,8 +663,9 @@ final class ContactApiTest extends TestCase
     }
 
     /**
+     * @param non-empty-string $method
      * @param list<string> $headers
-     * @return array{id: string, body: array<string, mixed>, headers: array<string, list<string>>, raw: string}
+     * @return array{id: string, body: array<array-key, mixed>, headers: array<string, list<string>>, raw: string}
      */
     private function request(
         int $status,
@@ -651,14 +700,15 @@ final class ContactApiTest extends TestCase
             [$name, $value] = explode(':', $line, 2);
             $received[strtolower($name)][] = trim($value);
         }
-        foreach ([
+        $securityHeaders = [
             'cache-control' => 'no-store',
             'x-content-type-options' => 'nosniff',
             'referrer-policy' => 'no-referrer',
             'x-frame-options' => 'DENY',
             'content-security-policy' => "default-src 'self'; base-uri 'none'; object-src 'none'; "
                 . "frame-ancestors 'none'; form-action 'self'",
-        ] as $name => $value) {
+        ];
+        foreach ($securityHeaders as $name => $value) {
             self::assertSame([$value], $received[$name] ?? [], "$method $path ($name)");
         }
         self::assertArrayNotHasKey('access-control-allow-origin', $received);
@@ -709,9 +759,10 @@ final class ContactApiTest extends TestCase
                     continue;
                 }
                 $record = json_decode($line, associative: true);
-                $id = $record['context']['request_id'] ?? '';
-                if (isset($expected[$id])) {
-                    $records[$id][] = $record;
+                $context = is_array($record) ? ($record['context'] ?? null) : null;
+                $id = is_array($context) ? ($context['request_id'] ?? null) : null;
+                if (is_string($id) && isset($expected[$id])) {
+                    $records[$id][] = ['message' => $record['message'] ?? null, 'context' => $context];
                 }
             }
             if (count($records) === count($expected)) {

@@ -328,7 +328,7 @@ final class HttpApplicationTest extends TestCase
         );
     }
 
-    /** @param array<string, mixed> $record */
+    /** @param array<array-key, mixed> $record */
     private static function assertLogMatches(
         array $record,
         ResponseInterface $response,
@@ -359,7 +359,7 @@ final class HttpApplicationTest extends TestCase
         self::assertSame($expected, $context);
     }
 
-    /** @return list<array<string, mixed>> */
+    /** @return list<array<array-key, mixed>> */
     private function logRecords(): array
     {
         $log = trim($this->logText());
@@ -368,7 +368,12 @@ final class HttpApplicationTest extends TestCase
         }
 
         return array_map(
-            static fn (string $line): array => json_decode($line, true, flags: JSON_THROW_ON_ERROR),
+            static function (string $line): array {
+                $record = json_decode($line, true, flags: JSON_THROW_ON_ERROR);
+                self::assertIsArray($record);
+
+                return $record;
+            },
             explode(PHP_EOL, $log),
         );
     }

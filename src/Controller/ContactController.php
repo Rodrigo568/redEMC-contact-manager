@@ -56,7 +56,8 @@ final readonly class ContactController implements RequestHandlerInterface
         }
 
         // La query original conserva repeticiones y secuencias que el parser de PHP puede normalizar.
-        $rawQuery = $request->getServerParams()['QUERY_STRING'] ?? $request->getUri()->getQuery();
+        $queryString = $request->getServerParams()['QUERY_STRING'] ?? null;
+        $rawQuery = is_string($queryString) ? $queryString : $request->getUri()->getQuery();
         try {
             $search = $this->searchValidator->validate($rawQuery);
         } catch (InvalidContactSearchException $exception) {
