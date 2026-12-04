@@ -88,7 +88,7 @@ Compose crea la cuenta de ejecución al inicializar el volumen, después de apli
 - PSR-1 y PSR-12 para estilo; PSR-4 para autoloading; PSR-3 para logging mediante Monolog.
 - PSR-7, PSR-15 y PSR-17 para mensajes HTTP, handlers, middleware y factories.
 - Tipado estricto, nombres en inglés, PHPDoc para contratos, excepciones y tipos no expresables directamente. Evitar comentarios redundantes.
-- PHPStan, PHP_CodeSniffer y PHPUnit; Playwright para flujos de usuario. Dependencias con lockfiles y revisión de vulnerabilidades.
+- PHPStan a nivel 10, PHP_CodeSniffer y PHPUnit son dependencias de desarrollo. Playwright cubre los flujos de usuario. Las dependencias se fijan en los lockfiles y se auditan en CI.
 - OpenAPI como contrato de API; Swagger UI como visualización del mismo documento, sin duplicar la especificación en atributos PHP.
 
 ## Decisiones y límites

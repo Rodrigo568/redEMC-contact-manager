@@ -44,6 +44,9 @@ Cadena de suministro y despliegue
 - Imagen: generar localmente un informe de Trivy para la imagen de producción. Registrar la arquitectura, la fecha de la base de avisos, la duración y la relevancia de los hallazgos.
 - Railway: verificar permisos de la cuenta de ejecución, redirección HTTPS, cabeceras, HSTS y registros del proxy. Los comandos están en el [README](../README.md) y en [SECURITY.md](SECURITY.md). Usar únicamente datos ficticios.
 
-Quality gates
--------------
-PHP syntax, PHPCS PSR-12, PHPStan nivel acordado, PHPUnit, Playwright para flujos críticos y build Docker. El workflow de CI incluye las suites unitaria y HTTP sin MySQL, la integración de persistencia, la suite de la API y los smoke tests de disponibilidad y recuperación. El frontend agrega la paridad en 70 casos con los validadores de JavaScript y PHP y una matriz E2E que ejecuta dos tamaños por navegador contra Apache y MySQL aislados. Los análisis con axe cubren estados representativos y complementan la evaluación manual. Los artefactos de fallos usan exclusivamente los datos ficticios de las pruebas.
+Controles de calidad
+--------------------
+
+El trabajo `http-tests` verifica PSR-4 con Composer, PSR-12 con PHP_CodeSniffer y ejecuta PHPStan a nivel 10 sobre `src/`, `public/` y `tests/`, incluidas las utilidades PHP de las pruebas. La configuración se aplica sin supresiones y se puede ejecutar localmente con los comandos del [README](../README.md).
+
+El workflow de CI incluye las suites unitaria y HTTP sin MySQL, la integración de persistencia, la suite de la API y los smoke tests de sintaxis, disponibilidad y recuperación. El frontend agrega la paridad en 70 casos con los validadores de JavaScript y PHP y una matriz E2E que ejecuta dos tamaños por navegador contra Apache y MySQL aislados. Los análisis con axe cubren estados representativos y complementan la evaluación manual. Los artefactos de fallos usan exclusivamente los datos ficticios de las pruebas.

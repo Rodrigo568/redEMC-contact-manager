@@ -20,7 +20,10 @@ $logOutput->setFormatter(new JsonFormatter());
 
 $databaseReady = static function (): bool {
     try {
-        return (int) Connection::fromEnvironment()->query('SELECT 1')->fetchColumn() === 1;
+        $statement = Connection::fromEnvironment()->query('SELECT 1');
+        $result = $statement === false ? false : $statement->fetchColumn();
+
+        return $result === 1 || $result === '1';
     } catch (Throwable) {
         return false;
     }

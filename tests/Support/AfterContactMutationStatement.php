@@ -13,6 +13,7 @@ final class AfterContactMutationStatement extends PDOStatement
     {
     }
 
+    /** @param array<array-key, mixed>|null $params */
     public function execute(?array $params = null): bool
     {
         $executed = parent::execute($params);

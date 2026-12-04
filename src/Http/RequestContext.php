@@ -17,7 +17,7 @@ final class RequestContext
     public ?string $route = null;
     public ?ErrorCode $errorCode = null;
     private ?string $method = null;
-    private readonly int|float|false $startedAt;
+    private readonly int|float $startedAt;
 
     public function __construct()
     {
@@ -47,11 +47,6 @@ final class RequestContext
 
     public function durationMilliseconds(): float
     {
-        $now = hrtime(true);
-        if ($this->startedAt === false || $now === false) {
-            return 0.0;
-        }
-
-        return round(($now - $this->startedAt) / 1_000_000, 3);
+        return round((hrtime(true) - $this->startedAt) / 1_000_000, 3);
     }
 }

@@ -71,6 +71,8 @@ services:
     volumes:
       - &test-config ./phpunit.xml.dist:/app/phpunit.xml.dist:ro
       - &test-sources ./tests:/app/tests:ro
+      - ./phpstan.neon.dist:/app/phpstan.neon.dist:ro
+      - ./public:/app/public:ro
     command: ["composer", "test:integration"]
 
   api-app:

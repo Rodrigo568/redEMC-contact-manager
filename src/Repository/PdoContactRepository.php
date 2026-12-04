@@ -187,8 +187,9 @@ final class PdoContactRepository implements ContactRepository
         try {
             $count = $pdo->prepare('SELECT COUNT(*) FROM contacts' . $filter);
             $count->execute($parameters);
-            $total = (int) $count->fetchColumn();
+            $reportedTotal = $count->fetchColumn();
             $count->closeCursor();
+            $total = self::unsignedInteger($reportedTotal);
 
             $totalPages = $total === 0 ? 0 : intdiv($total - 1, self::PAGE_SIZE) + 1;
             $contacts = [];
@@ -281,7 +282,8 @@ final class PdoContactRepository implements ContactRepository
         }
 
         // PDO solo ofrece el nombre del índice en el último campo citado del mensaje de MySQL.
-        if (preg_match("/'(?:(?:[^'.]+\\.)?contacts\\.)?([^'.]+)'\\z/", $error[2] ?? '', $key) !== 1) {
+        $message = $error[2] ?? null;
+        if (!is_string($message) || preg_match("/'(?:(?:[^'.]+\\.)?contacts\\.)?([^'.]+)'\\z/", $message, $key) !== 1) {
             return null;
         }
 
@@ -292,17 +294,45 @@ final class PdoContactRepository implements ContactRepository
         };
     }
 
-    /**
-     * @param array{id: int|string, name: string, email: string, phone: ?string, created_at: string} $row
-     */
-    private static function hydrate(array $row): Contact
+    /** @return non-negative-int */
+    private static function unsignedInteger(mixed $value): int
     {
+        if (is_string($value) && preg_match('/\A(?:0|[1-9][0-9]*)\z/', $value) === 1) {
+            $value = filter_var($value, FILTER_VALIDATE_INT);
+        }
+        if (!is_int($value) || $value < 0) {
+            throw new RuntimeException('MySQL returned an invalid integer.');
+        }
+
+        return $value;
+    }
+
+    private static function hydrate(mixed $row): Contact
+    {
+        if (!is_array($row)) {
+            throw new RuntimeException('MySQL returned an invalid contact row.');
+        }
+
+        $name = $row['name'] ?? null;
+        $email = $row['email'] ?? null;
+        $phone = $row['phone'] ?? null;
+        $createdAt = $row['created_at'] ?? null;
+        if (
+            !is_string($name)
+            || !is_string($email)
+            || !array_key_exists('phone', $row)
+            || ($phone !== null && !is_string($phone))
+            || !is_string($createdAt)
+        ) {
+            throw new RuntimeException('MySQL returned an invalid contact row.');
+        }
+
         return new Contact(
-            id: (int) $row['id'],
-            name: $row['name'],
-            email: $row['email'],
-            phone: $row['phone'],
-            createdAt: new DateTimeImmutable($row['created_at'], new DateTimeZone('UTC')),
+            id: self::unsignedInteger($row['id'] ?? null),
+            name: $name,
+            email: $email,
+            phone: $phone,
+            createdAt: new DateTimeImmutable($createdAt, new DateTimeZone('UTC')),
         );
     }
 }

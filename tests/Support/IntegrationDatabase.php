@@ -6,6 +6,7 @@ namespace App\Tests\Support;
 
 use App\Database\Connection;
 use PDO;
+use PDOStatement;
 use RuntimeException;
 
 final class IntegrationDatabase
@@ -25,5 +26,15 @@ final class IntegrationDatabase
         $connection->exec('TRUNCATE TABLE contacts');
 
         return $connection;
+    }
+
+    public static function query(PDO $connection, string $sql): PDOStatement
+    {
+        $statement = $connection->query($sql);
+        if ($statement === false) {
+            throw new RuntimeException('The test database query failed.');
+        }
+
+        return $statement;
     }
 }
