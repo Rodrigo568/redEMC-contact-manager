@@ -66,12 +66,11 @@ let displayedQuery = null;
 let failedQuery = null;
 let directoryChange = null;
 let newContactId = null;
-const management = document.documentElement.dataset.contactManagementEnabled === 'true'
-    ? setupContactActions(list, {
-        canOpen: () => displayedQuery && displayedQuery.search === currentSearch && !composing,
-        restoreFocus: restoreContactFocus,
-        refresh: refreshAfterManagement,
-    }) : null;
+const management = setupContactActions(list, {
+    canOpen: () => displayedQuery && displayedQuery.search === currentSearch && !composing,
+    restoreFocus: restoreContactFocus,
+    refresh: refreshAfterManagement,
+});
 
 function restoreContactFocus(id, nearby = 0) {
     const same = list.querySelector(`[data-contact-id="${id}"] [data-contact-menu]`);
@@ -187,7 +186,7 @@ function makeContactRow(contact, highlightId) {
     date.dateTime = contact.created_at;
     date.textContent = formatDate.format(new Date(contact.created_at));
     row.classList.toggle('contact-arrival', contact.id === highlightId);
-    management?.add(row, contact);
+    management.add(row, contact);
     return row;
 }
 
@@ -265,7 +264,7 @@ function renderDirectory({ data, pagination }, query, navigationFocus) {
     empty.hidden = data.length > 0 || filtered;
     searchEmpty.hidden = data.length > 0 || !filtered;
     list.hidden = data.length === 0;
-    management?.close();
+    management.close();
     list.replaceChildren(...data.map((contact) => makeContactRow(contact, newContactId)));
     renderPagination(page, totalPages);
     footer.hidden = data.length === 0;
@@ -427,7 +426,7 @@ function updateSearch({ interrupted = null } = {}) {
     currentSearch = term;
     cancelDirectoryRequest();
     if (!directoryChange) clearDirectoryFailure();
-    management?.close();
+    management.close();
 
     if (term === null) {
         hidePreviousSummary();

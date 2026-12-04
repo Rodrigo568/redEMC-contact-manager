@@ -6,6 +6,7 @@ namespace App\Tests\Api;
 
 use App\Tests\Support\IntegrationDatabase;
 use PDO;
+use PDOException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -14,9 +15,9 @@ final class ContactApiTest extends TestCase
     private const string PATH = '/api/contacts';
     private const string ONLINE = 'http://api-app:8080';
     private const string OFFLINE = 'http://api-app-offline:8080';
-    private const string DISABLED = 'http://api-app-disabled:8080';
     private const string ALLOWED_ORIGIN = 'Origin: https://contacts.example.invalid';
     private const string JSON = 'Content-Type: application/json';
+    private const array CHUNKED_JSON = [self::JSON, 'Transfer-Encoding: chunked', 'Content-Length:'];
     private const string CLIENT_ID = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
     private const array FIXTURE = ['name' => 'Contacto de prueba', 'email' => 'fixture@example.invalid'];
 
@@ -84,13 +85,22 @@ final class ContactApiTest extends TestCase
         self::assertSame($before, $this->connection->query('SELECT * FROM contacts')->fetchAll());
     }
 
-    public function testAcceptsExactlyEightKibibytes(): void
+    /** @param list<string> $headers */
+    #[DataProvider('jsonBodyFraming')]
+    public function testAcceptsPostAtTheExactJsonSizeLimit(array $headers): void
     {
         $body = json_encode(self::FIXTURE, JSON_THROW_ON_ERROR);
-        $response = $this->request(201, 'POST', body: str_pad($body, 8192), headers: [self::JSON]);
+        $response = $this->request(201, 'POST', body: str_pad($body, 8192), headers: $headers);
 
         self::assertSame(self::FIXTURE['email'], $response['body']['email']);
         self::assertSame(1, $this->contactCount());
+    }
+
+    /** @return iterable<string, array{list<string>}> */
+    public static function jsonBodyFraming(): iterable
+    {
+        yield 'content length' => [[self::JSON]];
+        yield 'chunked' => [self::CHUNKED_JSON];
     }
 
     #[DataProvider('rejectedPosts')]
@@ -123,6 +133,9 @@ final class ContactApiTest extends TestCase
         yield 'invalid UTF-8' => [400, "{\"name\":\"\xff\"}", [self::JSON]];
         yield 'missing media type' => [415, '{}', ['Content-Type:']];
         yield 'form media type' => [415, '{}', ['Content-Type: application/x-www-form-urlencoded']];
+        yield 'multipart form media type' => [415, "--contact-boundary--\r\n", [
+            'Content-Type: multipart/form-data; boundary=contact-boundary',
+        ]];
         yield 'incompatible charset' => [415, '{}', ['Content-Type: application/json; charset=iso-8859-1']];
         yield 'foreign origin matching untrusted authority headers' => [403, '{}', [
             self::JSON, 'Origin: https://other.example.invalid', 'Host: other.example.invalid',
@@ -132,9 +145,7 @@ final class ContactApiTest extends TestCase
         yield 'multiple origins' => [403, '{}', [self::JSON, self::ALLOWED_ORIGIN, self::ALLOWED_ORIGIN]];
         $oversized = str_pad(json_encode(self::FIXTURE, JSON_THROW_ON_ERROR), 8193);
         yield 'oversize with content length' => [413, $oversized, [self::JSON]];
-        yield 'oversize streamed in chunks' => [413, $oversized, [
-            self::JSON, 'Transfer-Encoding: chunked', 'Content-Length:',
-        ]];
+        yield 'oversize streamed in chunks' => [413, $oversized, self::CHUNKED_JSON];
         yield 'missing fields' => [
             422, '{}', [self::JSON], ['name' => 'El nombre es obligatorio.', 'email' => 'El email es obligatorio.'],
         ];
@@ -193,17 +204,37 @@ final class ContactApiTest extends TestCase
     {
         $matching = $this->post([
             'name' => 'María  Peña',
-            'email' => 'test%_!+tag@example.invalid',
+            'email' => "test'%_!+tag@example.invalid",
             'phone' => '091234567',
         ])['body'];
         $this->post(['name' => 'María Peña', 'email' => 'testa@example.invalid']);
 
-        foreach ([" MARI\u{0301}A  PEN\u{0303}A ", 'T%_!+TAG', '12345'] as $search) {
+        foreach ([" MARI\u{0301}A  PEN\u{0303}A ", "T'%_!+TAG", '12345'] as $search) {
             $this->assertPage(1, [$matching['id']], total: 1, search: $search);
         }
         $this->assertPage(1, [], total: 0, search: "<b>' %_</b>");
         $this->assertPage(1, [], total: 0, search: str_repeat('é', 254));
         self::assertSame(2, $this->contactCount());
+    }
+
+    public function testKeepsMarkupInStoredAndRejectedValuesOutOfHtmlResponses(): void
+    {
+        $markup = '<em data-demo-probe>Contacto</em>';
+        $rejected = $this->post(['name' => $markup] + self::FIXTURE, status: 422);
+        self::assertArrayHasKey('name', $rejected['body']['errors']);
+        self::assertStringNotContainsString('data-demo-probe', $rejected['raw']);
+        self::assertSame(0, $this->contactCount());
+
+        // Model data written outside the API to check the response boundary independently of validation.
+        $insert = $this->connection->prepare('INSERT INTO contacts (name, email) VALUES (?, ?)');
+        $insert->execute([$markup, self::FIXTURE['email']]);
+        $item = $this->request(200, path: self::PATH . '/' . $this->connection->lastInsertId());
+        self::assertSame($markup, $item['body']['name']);
+        self::assertSame([$item['body']], $this->request(200)['body']['data']);
+
+        $reflected = $this->request(400, path: self::PATH . '?page=' . rawurlencode($markup));
+        self::assertArrayHasKey('page', $reflected['body']['errors']);
+        self::assertStringNotContainsString('data-demo-probe', $reflected['raw']);
     }
 
     public function testReturnsTheOriginalListingForAnEmptySearch(): void
@@ -329,14 +360,36 @@ final class ContactApiTest extends TestCase
         self::assertSame(2, $this->contactCount());
     }
 
-    public function testDoesNotExposeItemOperationsInProductionEvenWithTheFlagEnabled(): void
+    public function testRuntimeAccountCannotManageTheSchemaUsersOrSystemColumns(): void
     {
-        foreach (['GET', 'PUT', 'DELETE'] as $method) {
-            $result = $this->request(404, $method, self::PATH . '/1', host: self::DISABLED);
-            self::assertSame('Recurso no encontrado.', $result['body']['message']);
-            self::assertArrayNotHasKey('allow', $result['headers']);
+        $runtime = new PDO(
+            'mysql:host=mysql-test;port=3306;dbname=contacts_test;charset=utf8mb4',
+            'contacts_api_test',
+            'local_test_api_password',
+        );
+        self::assertSame('contacts_api_test@%', $runtime->query('SELECT CURRENT_USER()')->fetchColumn());
+        $grants = $runtime->query('SHOW GRANTS')->fetchAll(PDO::FETCH_COLUMN);
+        self::assertSame([
+            'GRANT USAGE ON *.* TO `contacts_api_test`@`%`',
+            'GRANT SELECT, INSERT (`email`, `name`, `phone`), UPDATE (`email`, `name`, `phone`), DELETE'
+                . ' ON `contacts_test`.`contacts` TO `contacts_api_test`@`%`',
+        ], $grants);
+
+        foreach ([
+            'CREATE TABLE permissions_probe (id INT)' => 1142,
+            "ALTER TABLE contacts COMMENT = ''" => 1142,
+            'DROP TABLE contacts' => 1142,
+            "CREATE USER 'permissions_probe'@'localhost' ACCOUNT LOCK" => 1227,
+            "INSERT INTO contacts (id, name, email) VALUES (42, 'Prueba', 'probe@example.invalid')" => 1143,
+            "UPDATE contacts SET created_at = '2025-01-01 00:00:00' WHERE id = 42" => 1143,
+        ] as $statement => $errorCode) {
+            try {
+                $runtime->exec($statement);
+                self::fail('The runtime account unexpectedly executed: ' . $statement);
+            } catch (PDOException $exception) {
+                self::assertSame($errorCode, $exception->errorInfo[1], $statement);
+            }
         }
-        $this->request(500, host: self::DISABLED);
     }
 
     public function testRecognizesTheMaximumUnsignedIdAndAdvertisesOnlyRegisteredMethods(): void
@@ -426,16 +479,19 @@ final class ContactApiTest extends TestCase
         yield 'malformed JSON' => ['PUT', 400, [self::JSON, $ifMatch], '{'];
         yield 'array JSON' => ['PUT', 400, [self::JSON, $ifMatch], '[]'];
         yield 'oversized JSON' => ['PUT', 413, [self::JSON, $ifMatch], str_repeat(' ', 8193)];
+        yield 'oversized chunked JSON' => ['PUT', 413, [...self::CHUNKED_JSON, $ifMatch], str_repeat(' ', 8193)];
         yield 'invalid normalized fields' => ['PUT', 422, [self::JSON, $ifMatch], '{"name":123}', 'name'];
     }
 
-    public function testAcceptsPutAtTheExactJsonSizeLimit(): void
+    /** @param list<string> $headers */
+    #[DataProvider('jsonBodyFraming')]
+    public function testAcceptsPutAtTheExactJsonSizeLimit(array $headers): void
     {
         $id = $this->post(self::FIXTURE)['body']['id'];
         $path = self::PATH . '/' . $id;
         $tag = $this->tag($this->request(200, path: $path));
         $json = str_pad('{"name":"Otro nombre","email":"fixture@example.invalid"}', 8192);
-        $response = $this->request(200, 'PUT', $path, $json, [self::JSON, 'If-Match: ' . $tag]);
+        $response = $this->request(200, 'PUT', $path, $json, [...$headers, 'If-Match: ' . $tag]);
         self::assertSame('Otro nombre', $response['body']['name']);
     }
 

@@ -36,7 +36,6 @@ final class HttpApplicationFactory
         Closure $databaseReady,
         ContactRepository $contactRepository,
         array $allowedOrigins = [],
-        bool $contactManagementEnabled = false,
     ): HttpApplication {
         $responses = new ResponseFactory();
         $streams = new StreamFactory();
@@ -53,19 +52,17 @@ final class HttpApplicationFactory
             $errors,
             $contactWriteRequest,
         );
-        $itemRoutes = [];
-        if ($contactManagementEnabled) {
-            $item = new ContactItemController($contactService, $contactWriteRequest, $json, $errors, $responses);
-            $itemRoutes['/api/contacts'] = [
-                'parameter' => 'id',
-                'methods' => ['GET' => $item, 'PUT' => $item, 'DELETE' => $item],
-            ];
-        }
+        $item = new ContactItemController($contactService, $contactWriteRequest, $json, $errors, $responses);
         $router = new Router([
-            '/' => ['GET' => new HomeController($responses, $streams, $contactManagementEnabled)],
+            '/' => ['GET' => new HomeController($responses, $streams)],
             '/health' => ['GET' => new HealthController($databaseReady, $json)],
             '/api/contacts' => ['GET' => $contacts, 'POST' => $contacts],
-        ], $errors, $itemRoutes);
+        ], $errors, [
+            '/api/contacts' => [
+                'parameter' => 'id',
+                'methods' => ['GET' => $item, 'PUT' => $item, 'DELETE' => $item],
+            ],
+        ]);
 
         $pipeline = new MiddlewarePipe();
         $pipeline->pipe($logging);

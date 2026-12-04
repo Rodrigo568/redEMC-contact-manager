@@ -11,7 +11,7 @@
 | Requerimiento funcional 05 | Comunicar errores   | Identificar los campos y motivos de error; conservar los datos ingresados ante validaciones o duplicados.                                                           |
 | Requerimiento funcional 06 | Consultar contactos | Mostrar datos persistidos, con el nuevo registro primero sin recarga de página y hasta ocho registros visibles por página; paginación AJAX.                         |
 | Requerimiento funcional 07 | Buscar contactos    | Filtrar todo el directorio por coincidencia parcial en nombre, email o celular. Mostrar hasta ocho coincidencias por página y el total filtrado.                   |
-| Requerimiento funcional 08 | Gestionar contactos | Consultar, editar y eliminar un contacto individual por API en entornos locales o de pruebas. Una escritura exige la versión que leyó el cliente. |
+| Requerimiento funcional 08 | Gestionar contactos | Consultar, editar y eliminar un contacto individual por API en todos los entornos. Una escritura exige la versión que leyó el cliente. |
 
 ## Requerimientos no funcionales
 
@@ -42,7 +42,7 @@ La interfaz aplica la misma normalización y consulta mediante AJAX 300 ms despu
 Gestión individual de contactos
 --------------------------------
 
-Las rutas individuales requieren `APP_CONTACT_MANAGEMENT_ENABLED=true` y un `APP_ENV` igual a `development` o `test`. Si la gestión está deshabilitada, devuelven `404`. El listado, el alta y la búsqueda mantienen sus contratos.
+La demo pública está destinada exclusivamente a datos ficticios. Cualquier visitante puede consultar, buscar, registrar, editar y eliminar contactos sin iniciar sesión. La aplicación carece de autenticación y autorización en todos los entornos. El uso con datos reales requiere ambas.
 
 `GET /api/contacts/{id}` devuelve el contacto actual y su `ETag`. `PUT` reemplaza nombre, email y celular con las mismas reglas del alta. Omitir el celular, enviar `null` o enviar la cadena vacía lo deja en `NULL`. Los campos adicionales se ignoran y se conservan el ID y la fecha de alta. Si los valores normalizados son iguales a los vigentes, devuelve el contacto sin ejecutar un `UPDATE`. `DELETE` elimina definitivamente el contacto y responde `204` sin cuerpo. Un contacto inexistente devuelve `404`.
 
