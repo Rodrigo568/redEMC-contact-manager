@@ -1,6 +1,8 @@
-# Especificación del sistema
+Especificación del sistema
+=========================
 
-## Requerimientos funcionales
+Requisitos de la consigna
+-------------------------
 
 | Identificador              | Requerimiento       | Criterio de aceptación                                                                                                                                              |
 | -------------------------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -10,17 +12,14 @@
 | Requerimiento funcional 04 | Validar teléfono    | Opcional. Si se informa, exactamente nueve dígitos ASCII, empezando por 09, sin espacios, guiones ni prefijo internacional. Debe ser único. Validar mediante regex. |
 | Requerimiento funcional 05 | Comunicar errores   | Identificar los campos y motivos de error; conservar los datos ingresados ante validaciones o duplicados.                                                           |
 | Requerimiento funcional 06 | Consultar contactos | Mostrar datos persistidos, con el nuevo registro primero sin recarga de página y hasta ocho registros visibles por página; paginación AJAX.                         |
-| Requerimiento funcional 07 | Buscar contactos    | Filtrar todo el directorio por coincidencia parcial en nombre, email o celular. Mostrar hasta ocho coincidencias por página y el total filtrado.                   |
-| Requerimiento funcional 08 | Gestionar contactos | Consultar, editar y eliminar un contacto individual por API en todos los entornos. Una escritura exige la versión que leyó el cliente. |
-
-## Requerimientos no funcionales
 
 - Stack: HTML, CSS, Bootstrap, JavaScript/jQuery, PHP y MySQL.
 - Interfaz adaptable a distintos tamaños de pantalla, compatible con distintos navegadores y sin tablas HTML para el listado.
 - Código mantenible, eficiente, seguro y organizado.
-- Entrega: repositorio público, aplicación desplegada con MySQL en el mismo proyecto Railway, esquema SQL, README de despliegue y PROCESO_IA.md.
+- Entrega: repositorio público en GitHub, aplicación publicada en Railway con MySQL en el mismo proyecto, registro persistente y listado actualizado desde la URL pública, esquema SQL, procedimiento de despliegue en el README y registro del uso de IA en `PROCESO_IA.md`.
 
-## Decisiones de validación y comportamiento
+Validación y comportamiento
+---------------------------
 
 - El nombre se recorta únicamente en sus extremos y solo para el espacio ASCII (U+0020). Se normaliza a Unicode NFC para que las formas equivalentes de letras acentuadas y ñ se traten igual. Después debe contener de 1 a 150 puntos de código y admitir solo letras Unicode y espacios ASCII internos. Se rechazan las marcas combinantes que permanezcan tras NFC, los tabs, los saltos de línea y los signos.
 - El email admite hasta 254 caracteres ASCII y una parte local de hasta 64. La parte local usa el formato dot-atom, con puntos únicamente entre segmentos. El dominio requiere al menos un punto y etiquetas de hasta 63 caracteres formadas por letras, dígitos o guiones interiores. Se rechazan los espacios. El email completo se guarda en minúsculas y conserva los puntos y las etiquetas con +. La validación se limita a la sintaxis.
@@ -29,6 +28,11 @@
 - Orden: fecha de creación descendente e identificador descendente como desempate. Fecha UTC, presentación local de Uruguay.
 - Al registrar, volver a la primera página y limpiar búsqueda activa, si existe, informando al usuario. Si falla la actualización del listado después de guardar, informar que el registro se creó y permitir reintentar la consulta sin repetir el POST.
 - Paginación fija de ocho registros. Página fuera de rango: lista vacía con metadatos; parámetros inválidos: error claro.
+
+Mejoras implementadas
+---------------------
+
+La aplicación agrega búsqueda dinámica y gestión individual con precondiciones HTTP. La interfaz ofrece tres opciones de tema, confirmaciones y recuperación de fallos. Swagger UI sirve el contrato desde el mismo origen. La estrategia de pruebas, logging y seguridad se detalla en la [arquitectura](ARCHITECTURE.md), el [plan de pruebas](TEST_PLAN.md) y el [modelo de amenazas](SECURITY.md).
 
 Búsqueda de contactos
 ---------------------
@@ -47,9 +51,3 @@ La demo pública está destinada exclusivamente a datos ficticios. Cualquier vis
 `GET /api/contacts/{id}` devuelve el contacto actual y su `ETag`. `PUT` reemplaza nombre, email y celular con las mismas reglas del alta. Omitir el celular, enviar `null` o enviar la cadena vacía lo deja en `NULL`. Los campos adicionales se ignoran y se conservan el ID y la fecha de alta. Si los valores normalizados son iguales a los vigentes, devuelve el contacto sin ejecutar un `UPDATE`. `DELETE` elimina definitivamente el contacto y responde `204` sin cuerpo. Un contacto inexistente devuelve `404`.
 
 El ID debe ser decimal ASCII entre `1` y `4294967295`, sin signo, ceros iniciales ni codificación porcentual. Un ID inválido en una ruta individual reconocida devuelve `400` con `errors.id`. Las escrituras requieren en `If-Match` una única etiqueta fuerte emitida por el `GET` individual. El servidor devuelve `428` si falta la cabecera y `412` si la etiqueta es válida pero dejó de coincidir. Una precondición inválida se rechaza con `400`.
-
-## Mejoras propuestas
-
-- Estados de carga, error y vacío, confirmación de alta y accesibilidad.
-- Estadísticas básicas y tema claro/oscuro si el flujo obligatorio ya está verificado.
-- Testing automatizado, logging, CI y documentación de API.
