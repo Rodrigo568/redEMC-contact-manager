@@ -17,6 +17,7 @@ final class ContactApiTest extends TestCase
     private const string OFFLINE = 'http://api-app-offline:8080';
     private const string ALLOWED_ORIGIN = 'Origin: https://contacts.example.invalid';
     private const string JSON = 'Content-Type: application/json';
+    private const array CHUNKED_JSON = [self::JSON, 'Transfer-Encoding: chunked', 'Content-Length:'];
     private const string CLIENT_ID = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
     private const array FIXTURE = ['name' => 'Contacto de prueba', 'email' => 'fixture@example.invalid'];
 
@@ -84,13 +85,22 @@ final class ContactApiTest extends TestCase
         self::assertSame($before, $this->connection->query('SELECT * FROM contacts')->fetchAll());
     }
 
-    public function testAcceptsExactlyEightKibibytes(): void
+    /** @param list<string> $headers */
+    #[DataProvider('jsonBodyFraming')]
+    public function testAcceptsPostAtTheExactJsonSizeLimit(array $headers): void
     {
         $body = json_encode(self::FIXTURE, JSON_THROW_ON_ERROR);
-        $response = $this->request(201, 'POST', body: str_pad($body, 8192), headers: [self::JSON]);
+        $response = $this->request(201, 'POST', body: str_pad($body, 8192), headers: $headers);
 
         self::assertSame(self::FIXTURE['email'], $response['body']['email']);
         self::assertSame(1, $this->contactCount());
+    }
+
+    /** @return iterable<string, array{list<string>}> */
+    public static function jsonBodyFraming(): iterable
+    {
+        yield 'content length' => [[self::JSON]];
+        yield 'chunked' => [self::CHUNKED_JSON];
     }
 
     #[DataProvider('rejectedPosts')]
@@ -123,6 +133,9 @@ final class ContactApiTest extends TestCase
         yield 'invalid UTF-8' => [400, "{\"name\":\"\xff\"}", [self::JSON]];
         yield 'missing media type' => [415, '{}', ['Content-Type:']];
         yield 'form media type' => [415, '{}', ['Content-Type: application/x-www-form-urlencoded']];
+        yield 'multipart form media type' => [415, "--contact-boundary--\r\n", [
+            'Content-Type: multipart/form-data; boundary=contact-boundary',
+        ]];
         yield 'incompatible charset' => [415, '{}', ['Content-Type: application/json; charset=iso-8859-1']];
         yield 'foreign origin matching untrusted authority headers' => [403, '{}', [
             self::JSON, 'Origin: https://other.example.invalid', 'Host: other.example.invalid',
@@ -132,9 +145,7 @@ final class ContactApiTest extends TestCase
         yield 'multiple origins' => [403, '{}', [self::JSON, self::ALLOWED_ORIGIN, self::ALLOWED_ORIGIN]];
         $oversized = str_pad(json_encode(self::FIXTURE, JSON_THROW_ON_ERROR), 8193);
         yield 'oversize with content length' => [413, $oversized, [self::JSON]];
-        yield 'oversize streamed in chunks' => [413, $oversized, [
-            self::JSON, 'Transfer-Encoding: chunked', 'Content-Length:',
-        ]];
+        yield 'oversize streamed in chunks' => [413, $oversized, self::CHUNKED_JSON];
         yield 'missing fields' => [
             422, '{}', [self::JSON], ['name' => 'El nombre es obligatorio.', 'email' => 'El email es obligatorio.'],
         ];
@@ -468,16 +479,19 @@ final class ContactApiTest extends TestCase
         yield 'malformed JSON' => ['PUT', 400, [self::JSON, $ifMatch], '{'];
         yield 'array JSON' => ['PUT', 400, [self::JSON, $ifMatch], '[]'];
         yield 'oversized JSON' => ['PUT', 413, [self::JSON, $ifMatch], str_repeat(' ', 8193)];
+        yield 'oversized chunked JSON' => ['PUT', 413, [...self::CHUNKED_JSON, $ifMatch], str_repeat(' ', 8193)];
         yield 'invalid normalized fields' => ['PUT', 422, [self::JSON, $ifMatch], '{"name":123}', 'name'];
     }
 
-    public function testAcceptsPutAtTheExactJsonSizeLimit(): void
+    /** @param list<string> $headers */
+    #[DataProvider('jsonBodyFraming')]
+    public function testAcceptsPutAtTheExactJsonSizeLimit(array $headers): void
     {
         $id = $this->post(self::FIXTURE)['body']['id'];
         $path = self::PATH . '/' . $id;
         $tag = $this->tag($this->request(200, path: $path));
         $json = str_pad('{"name":"Otro nombre","email":"fixture@example.invalid"}', 8192);
-        $response = $this->request(200, 'PUT', $path, $json, [self::JSON, 'If-Match: ' . $tag]);
+        $response = $this->request(200, 'PUT', $path, $json, [...$headers, 'If-Match: ' . $tag]);
         self::assertSame('Otro nombre', $response['body']['name']);
     }
 

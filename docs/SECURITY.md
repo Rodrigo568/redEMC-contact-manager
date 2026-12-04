@@ -15,13 +15,19 @@
 Política de respuestas HTTP
 ---------------------------
 
-Las respuestas que genera la aplicación PHP incluyen `X-Request-ID`, `X-Content-Type-Options`, `Referrer-Policy`, protección contra enmarcado y una CSP de mismo origen. Las respuestas que Apache o Railway generan directamente se rigen por la configuración de esa capa. La activación de HSTS queda pendiente de revisar el HTTPS de producción.
+Las respuestas que genera la aplicación PHP incluyen `X-Request-ID`, `X-Content-Type-Options`, `Referrer-Policy`, protección contra enmarcado y una CSP de mismo origen. Apache aplica `X-Content-Type-Options: nosniff` también a recursos estáticos y a errores propios. Las respuestas que genera directamente no reciben el Request ID ni las demás cabeceras de PHP. HSTS queda pendiente de comprobar el dominio HTTPS efectivo en Railway.
 
 La política aplica `Cache-Control: no-store` a las respuestas PHP, incluidos los datos de contactos. La CSP limita los recursos al mismo origen y bloquea el código inline. La vista usa el CSS de Bootstrap, la tipografía y los iconos locales. El selector de tema guarda únicamente la preferencia visual. Los datos ficticios de interfaz se conservan en el directorio de pruebas, excluido de la imagen de producción.
 
 `POST /api/contacts` y `PUT /api/contacts/{id}` admiten JSON en UTF-8 de hasta 8192 bytes. `DELETE` requiere un cuerpo vacío. Si una escritura incluye `Origin`, la aplicación lo compara con `APP_ALLOWED_ORIGINS` y responde `403` ante un origen ajeno. Las solicitudes sin esa cabecera se admiten. El control ignora `Host` y `X-Forwarded-*` y se limita a verificar el origen declarado.
 
+Apache fija `LimitRequestBody 16384`. `mod_reqtimeout` da 10 segundos iniciales para recibir encabezados y otros 10 para el cuerpo. Cada plazo se amplía según los bytes recibidos, a 500 bytes por segundo, con un máximo de 20 segundos por tramo. El límite de la API sigue siendo de 8192 bytes. Un `413` generado por PHP conserva el JSON y el Request ID. Si Apache rechaza la solicitud, puede devolver HTML sin correlación de PHP.
+
 El servidor genera un ID nuevo por solicitud. Los errores genéricos devuelven `message` y `request_id`, con `errors` como objeto opcional de mensajes por campo. El cuerpo del 503 de `/health` conserva su formato de disponibilidad y se correlaciona por la cabecera. Monolog escribe JSON en stderr con una lista cerrada de campos. Un fallo del logger deja disponible la respuesta HTTP. El log de acceso de Apache registra el estado y la duración.
+
+Apache sirve desde `public/`, desactiva `TRACE` y el módulo de estado, y muestra solo `Server: Apache` en su cabecera. PHP mantiene desactivadas la exposición de la versión, la salida pública de errores y la inclusión de argumentos en trazas. Los errores se registran en stderr. Las cargas de archivos y el procesamiento automático de formularios están desactivados.
+
+El script de arranque ajusta la configuración del puerto dinámico con permisos de `root`. El proceso padre de Apache conserva el arranque estándar y los procesos que atienden solicitudes se ejecutan como `www-data`. El arranque íntegramente sin root queda para una revisión posterior.
 
 `GET /api/contacts` valida `search` antes de abrir la conexión a MySQL. PDO usa consultas preparadas nativas y enlaza el término como parámetro. Los caracteres especiales de `LIKE` se escapan como literales. Los mensajes y el código interno `invalid_search` excluyen el término recibido. La prueba de API verifica que el texto y su codificación URL queden fuera de la salida de Monolog y Apache para consultas exitosas, inválidas y sin conexión a MySQL. El navegador conserva el término en memoria y envía la query mediante AJAX al mismo origen. Los contactos y los mensajes de la API se insertan como texto.
 

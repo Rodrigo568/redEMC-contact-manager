@@ -1,6 +1,6 @@
 Plan de pruebas
 ---------------
-La suite unitaria cubre T01 a T03 y verifica con un repositorio simulado que el servicio solo solicita el alta después de validar todos los campos. T04 cuenta con una suite PHPUnit que usa un MySQL aislado y descartable. La suite de la base HTTP cubre la infraestructura de T05 y la exclusión de datos sensibles de T08. Los smoke tests comprueban la respuesta de Apache y la recuperación tras una caída de MySQL.
+La suite unitaria cubre T01 a T03 y verifica con un repositorio simulado que el servicio solo solicita el alta después de validar todos los campos. T04 cuenta con una suite PHPUnit que usa un MySQL aislado y descartable. La suite de la base HTTP cubre la infraestructura de T05 y la exclusión de datos sensibles de T08. Los smoke tests comprueban Apache y la recuperación tras una caída de MySQL, el bloqueo de rutas internas y de TRACE, las cabeceras de estáticos y los rechazos por exceso de cuerpo.
 
 | ID | Nivel | Casos |
 |---|---|---|
@@ -31,6 +31,7 @@ Gestión individual
 - Unidad y HTTP: prioridad de rutas exactas, ID estricto, validación compartida y rechazo temprano cuando faltan precondiciones.
 - Integración MySQL: edición sin cambios, conservación de ID y fecha, duplicados de terceros, borrado definitivo, reversión ante fallos y dos escrituras que compiten por la misma fila.
 - API: CRUD completo desde la imagen de producción con la cuenta de ejecución. Verificar etiqueta de los bytes JSON, `If-Match` ausente, inválido u obsoleto, cabeceras, cuerpo vacío en `204` y privacidad de logs. Comprobar que MySQL deniega cambios de esquema, creación de usuarios y escrituras sobre las columnas de sistema.
+- Tamaño de cuerpo: POST y PUT aceptan JSON de 8192 bytes y rechazan 8193 bytes con JSON y Request ID, tanto con `Content-Length` como por bloques. Los smoke tests distinguen el `413` de la aplicación a los 16.384 bytes del rechazo de Apache al superarlos.
 - Inyección: comprobar búsquedas literales con comillas y comodines, errores de validación que excluyan el marcado recibido y respuestas JSON con marcado ficticio sembrado directamente en MySQL. En navegador, verificar que los datos y los mensajes se inserten como texto.
 - Navegador: revisar menú, Escape, foco, cancelación, duplicados, `412`, resultado incierto, última página y edición que deja de coincidir. Comprobar ambos temas a 320, 390, 768 y 1440 px.
 - Regresión: mantener alta, listado, búsqueda y paginación con la matriz existente de Playwright.

@@ -67,32 +67,30 @@ Si cambiaste el nombre del esquema, usá el objeto de tabla real en el `GRANT` y
 Comprobación manual de la base HTTP
 ----------------------------------
 
-Desde la raíz, ejecuta el bloque con Docker Compose y Python 3. Usa un puerto local libre y el mismo script de smoke tests que ejecuta CI. El proyecto Compose separado permite comprobar la caída y recuperación de su servicio MySQL.
+Desde la raíz, ejecutá el bloque con Docker Compose y Python 3. Usa un puerto local libre, un proyecto aislado con MySQL en memoria y el mismo script de smoke tests que ejecuta CI.
 
 ```sh
 (
     set -e
-    export PORT=18080 DB_HOST=mysql DB_PORT=3306 DB_DATABASE=contacts_http_check DB_USERNAME=http_check
-    export DB_PASSWORD=local_http_check_password MYSQL_ROOT_PASSWORD=local_http_check_root_password
-    trap 'docker compose -p contacts-http-check down' EXIT
+    export CONTACT_E2E_PORT=18080
+    http_check() {
+        docker compose --env-file /dev/null -p "contacts-http-check-$$" \
+            -f compose.test.yaml --profile e2e "$@"
+    }
+    trap 'http_check down' EXIT
 
-    docker compose -p contacts-http-check up -d --build --wait
-    python3 tests/Support/http_smoke.py ready --port 18080
-    curl -si -H 'X-Request-ID: id-del-cliente' http://127.0.0.1:18080/health
-    curl -si http://127.0.0.1:18080/no-route
-    curl -si -X POST http://127.0.0.1:18080/health
+    http_check up -d --build --wait ui-app
+    http_check exec -T ui-app apache2ctl -t
+    python3 tests/Support/http_smoke.py ready --port "$CONTACT_E2E_PORT"
 
-    docker compose -p contacts-http-check stop mysql
-    python3 tests/Support/http_smoke.py unavailable --port 18080
-    curl -si http://127.0.0.1:18080/health
-    docker compose -p contacts-http-check up -d --wait mysql
-    python3 tests/Support/http_smoke.py ready --port 18080
-    curl -si http://127.0.0.1:18080/health
-    docker compose -p contacts-http-check logs --no-color app
+    http_check stop mysql-test
+    python3 tests/Support/http_smoke.py unavailable --port "$CONTACT_E2E_PORT"
+    http_check up -d --wait mysql-test
+    python3 tests/Support/http_smoke.py ready --port "$CONTACT_E2E_PORT"
 )
 ```
 
-La secuencia de `GET /health` es 200, 503 y 200. El 404 y el 405 devuelven JSON en español y el 405 incluye `Allow: GET`. Comprueba las cabeceras de seguridad y busca el valor de `X-Request-ID` en el registro JSON de cada solicitud.
+La secuencia de `GET /health` es 200, 503 y 200. El smoke test también verifica que Apache rechace `TRACE`, que las rutas internas no entreguen archivos y que el CSS tenga `nosniff`. Prueba POST y PUT con 16.384 y 16.385 bytes mediante `Content-Length` y transferencia por bloques. El primer tamaño recibe el `413` JSON de la API porque supera sus 8 KiB. Al superar el límite de 16 KiB, Apache puede responder directamente en HTML y sin Request ID.
 
 Orígenes permitidos
 -------------------
@@ -288,7 +286,7 @@ La suite de la API pasa por Apache y PHP reales, y comprueba las filas en MySQL.
 )
 ```
 
-Con PHP 8.4.28, PHPUnit 13.4.8 y MySQL 8.4.13, la suite de la API completó 72 pruebas y 2872 aserciones. Las cuatro suites completaron 210 pruebas y 3452 aserciones.
+Con PHP 8.4.28, PHPUnit 13.4.8 y MySQL 8.4.13, la suite de la API completó 76 pruebas y 2987 aserciones. Las cuatro suites completaron 214 pruebas y 3567 aserciones.
 
 Pruebas del frontend en macOS
 -----------------------------

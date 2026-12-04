@@ -52,6 +52,8 @@ El router resuelve rutas exactas por método y devuelve 404 para rutas desconoci
 
 La composición registra siempre el recurso individual. El router busca primero la ruta exacta, luego un prefijo registrado con un único segmento final variable. Envía el segmento como atributo PSR-7 al controlador y registra la plantilla de la ruta. `ContactWriteRequest` comparte la lectura acotada de JSON y el control de origen entre el alta y la gestión individual.
 
+Apache limita el cuerpo HTTP a 16 KiB. PHP mantiene el límite de 8 KiB para JSON y lee el cuerpo desde `php://input`, con el procesamiento automático de formularios y archivos desactivado. Las respuestas de Apache, incluidos los rechazos de infraestructura, pueden quedar fuera del contrato de errores de PHP.
+
 En el navegador, `contact-menu.js` maneja el menú de fila y `contact-actions.js` el diálogo y su estado. `contact-fields.js` comparte la presentación de errores del registro y la edición. El módulo de API envía la etiqueta recibida del detalle, y el directorio reutiliza su mecanismo de cancelación y renovación de páginas después de una escritura.
 
 Modelo de datos
@@ -98,3 +100,5 @@ La búsqueda parcial con comodín inicial no permite un recorrido por rango en l
 La demo pública permite realizar todas las operaciones de contactos sin autenticación ni autorización. Se reserva a datos ficticios. Para trabajar con datos reales hace falta incorporar autenticación y aplicar autorización por contacto y operación antes de acceder al repositorio.
 
 Docker Compose para desarrollo y pruebas; Dockerfile para Railway. CI con GitHub Actions y despliegue desde main tras verificaciones. No se necesitan varios repositorios ni servicios de frontend independientes.
+
+La etapa de construcción instala dependencias con Composer. La imagen de producción copia las dependencias de ejecución, el código y los recursos públicos. Conserva Apache, PHP y las extensiones necesarias. Las herramientas de desarrollo se quedan en las etapas de construcción y pruebas, o se retiran del sistema de archivos de ejecución cuando vienen de la imagen base.

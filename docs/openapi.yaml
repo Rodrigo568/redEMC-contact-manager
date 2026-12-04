@@ -6,8 +6,8 @@ info:
     API de demostración pública para datos ficticios. Cualquier visitante puede consultar,
     buscar, registrar, editar y eliminar contactos sin autenticación ni autorización.
     En las respuestas generadas por PHP, `X-Request-ID` identifica la solicitud.
-    El servidor genera este identificador. Los errores de `/api/contacts` repiten el valor en `request_id`.
-    Las respuestas de contactos incluyen `Cache-Control: no-store`.
+    El servidor genera este identificador. Los errores JSON de `/api/contacts` repiten
+    el valor en `request_id` y las respuestas de PHP incluyen `Cache-Control: no-store`.
     El router devuelve 404 para rutas desconocidas y 405 con `Allow` para
     métodos sin registrar en una ruta conocida.
 paths:
@@ -195,9 +195,7 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/DuplicateContactError'}
         '413':
-          description: El cuerpo supera el límite de 8192 bytes.
-          headers: *contactHeaders
-          content: *contactErrorContent
+          $ref: '#/components/responses/ContentTooLarge'
         '415':
           description: Content-Type ausente o no admitido.
           headers: *contactHeaders
@@ -301,9 +299,7 @@ paths:
           headers: *contactHeaders
           content: *contactErrorContent
         '413':
-          description: El cuerpo supera el límite de 8192 bytes.
-          headers: *contactHeaders
-          content: *contactErrorContent
+          $ref: '#/components/responses/ContentTooLarge'
         '415':
           description: Content-Type ausente o no admitido.
           headers: *contactHeaders
@@ -338,6 +334,22 @@ paths:
         '428': *contactItemMissingPrecondition
         '500': *contactItemFailure
 components:
+  responses:
+    ContentTooLarge:
+      description: |
+        El cuerpo supera el límite de 8192 bytes de la API. El rechazo de PHP
+        incluye el error JSON, el Request ID y las cabeceras habituales de la API.
+        Apache limita el cuerpo a 16384 bytes y puede responder en HTML sin Request ID.
+      headers:
+        X-Request-ID:
+          description: Identificador de la solicitud cuando PHP genera la respuesta.
+          schema: {$ref: '#/components/schemas/RequestId'}
+        X-Content-Type-Options: {$ref: '#/components/headers/NoSniff'}
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+        text/html:
+          schema: {type: string}
   headers:
     RequestId:
       description: Identificador generado por el servidor para correlacionar la respuesta y los logs.
