@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { directory, endpoint, fillContact, form, holdResponse, seedContacts, submitContact, trackPosts } from './support.mjs';
 
-test('registers once, normalizes the entry and shows it again after reload', async ({ page }) => {
+test('registers once, normalizes the entry and shows it again after reload', { tag: '@critical' }, async ({ page }) => {
     seedContacts();
     await page.goto('/');
     const list = directory(page);
@@ -36,7 +36,7 @@ test('registers once, normalizes the entry and shows it again after reload', asy
     await expect(list.rows.first()).toContainText('maria+agenda@example.invalid');
 });
 
-test('associates validation messages and keeps values when the server rejects fields', async ({ page }) => {
+test('associates validation messages and keeps values when the server rejects fields', { tag: '@critical' }, async ({ page }) => {
     seedContacts();
     await page.goto('/');
     const posts = trackPosts(page);

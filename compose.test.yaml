@@ -111,6 +111,7 @@ services:
   ui-app:
     <<: *test-app
     profiles: [e2e]
+    image: &ui-image ${COMPOSE_PROJECT_NAME}-ui-runtime
     networks: [integration, frontend]
     ports:
       - "127.0.0.1:${CONTACT_E2E_PORT:-18084}:8080"
@@ -129,8 +130,16 @@ services:
       retries: 30
 
   ui-fixtures:
-    <<: *php-tests
     profiles: [e2e]
+    image: *ui-image
+    pull_policy: never
+    networks: [integration]
+    environment: *test-db
+    depends_on:
+      ui-app:
+        condition: service_healthy
+    volumes:
+      - *test-sources
     command: ["sleep", "infinity"]
 
 networks:

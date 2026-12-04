@@ -16,7 +16,7 @@ test('shows initial loading and replaces it with real contacts', async ({ page }
     await expect(list.pager).toBeHidden();
 });
 
-test('paginates real contacts and returns to the first page after saving', async ({ page }, testInfo) => {
+test('paginates real contacts and returns to the first page after saving', { tag: '@critical' }, async ({ page }, testInfo) => {
     seedContacts(catalog(17));
     await page.goto('/');
     const list = directory(page);
@@ -63,7 +63,7 @@ test('keeps the recent page when another response is superseded', async ({ page 
     await expect(list.region.getByRole('alert')).toBeEmpty();
 });
 
-test('reveals the failed page, keeps its previous results and gives focus to retry', async ({ page }) => {
+test('reveals the failed page, keeps its previous results and gives focus to retry', { tag: '@critical' }, async ({ page }) => {
     seedContacts(catalog(17));
     const requestId = 'a'.repeat(32);
     await page.route((url) => url.pathname === endpoint && url.searchParams.get('page') === '2', (route) => route.fulfill({

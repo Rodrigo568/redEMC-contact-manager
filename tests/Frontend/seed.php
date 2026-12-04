@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Tests\Support\IntegrationDatabase;
 
 require dirname(__DIR__, 2) . '/vendor/autoload.php';
+require_once dirname(__DIR__) . '/Support/IntegrationDatabase.php';
 
 $contacts = json_decode(stream_get_contents(STDIN), true, flags: JSON_THROW_ON_ERROR);
 if (!is_array($contacts) || !array_is_list($contacts)) {
