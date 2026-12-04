@@ -102,15 +102,16 @@ En Railway, definí `APP_ALLOWED_ORIGINS` con el origen HTTPS público efectivo,
 Inicialización del esquema en Railway
 -------------------------------------
 
-Antes de desplegar la API, identifica el servicio MySQL 8.4 y el entorno de destino. Conserva el volumen de MySQL y mantén el acceso por red privada. Desde la raíz del repositorio, con el proyecto enlazado a la CLI de Railway y el cliente `mysql` instalado, abre una sesión por túnel SSH con una cuenta que pueda crear la tabla. Sustituye los valores de ejemplo por los nombres de tu servicio y entorno. [MySQL en Railway](https://docs.railway.com/databases/mysql) · [CLI de Railway](https://docs.railway.com/cli/connect)
+Antes de desplegar, confirmá que el entorno de destino usa MySQL 8.4 y contiene exclusivamente contactos ficticios. Conservá el volumen y mantené MySQL en la red privada, sin TCP Proxy público. Desde la raíz del repositorio, con el proyecto enlazado a la CLI de Railway y el cliente `mysql` instalado, abrí una sesión administrativa por túnel SSH. Sustituí `MySQL` y `production` según el servicio y el entorno. [MySQL en Railway](https://docs.railway.com/databases/mysql) · [CLI de Railway](https://docs.railway.com/cli/connect)
 
 ```sh
 railway connect MySQL --environment production --ssh
 ```
 
-En el cliente, ejecuta primero `SELECT DATABASE(), VERSION();` para confirmar la base activa y la versión. Aplica el archivo del repositorio y revisa la definición, los índices y el cotejamiento.
+En el cliente, confirmá la base activa y la versión antes de aplicar el esquema. Revisá luego la definición, los índices y el cotejamiento.
 
 ```sql
+SELECT DATABASE(), VERSION();
 SOURCE database/schema.sql;
 SHOW CREATE TABLE contacts\G
 SHOW INDEX FROM contacts;
@@ -119,7 +120,7 @@ SHOW FULL COLUMNS FROM contacts;
 
 `CREATE TABLE IF NOT EXISTS` conserva los datos y la definición de una tabla existente. Si la definición difiere del archivo, prepara una migración revisada antes de habilitar la API. [Manual de MySQL](https://dev.mysql.com/doc/refman/8.4/en/create-table.html)
 
-Prepará la cuenta de ejecución antes de desplegar el CRUD público y verificá que la base contenga exclusivamente datos ficticios. Desde la sesión administrativa, elegí un nombre de cuenta nuevo y reemplazá `contact_db` por el resultado de `SELECT DATABASE()`. MySQL muestra la contraseña generada en la respuesta de `CREATE USER`. Guardala directamente en las variables del servicio de aplicación.
+Prepará la cuenta de ejecución antes de publicar el CRUD completo. Desde la sesión administrativa, elegí un nombre de cuenta nuevo y reemplazá `contact_db` por el resultado de `SELECT DATABASE()`. MySQL muestra la contraseña generada en la respuesta de `CREATE USER`. Guardala directamente en `DB_PASSWORD` del servicio de aplicación.
 
 ```sql
 CREATE USER 'contact_runtime'@'%' IDENTIFIED BY RANDOM PASSWORD;
@@ -128,7 +129,29 @@ GRANT SELECT, DELETE, INSERT (name, email, phone), UPDATE (name, email, phone)
 SHOW GRANTS FOR 'contact_runtime'@'%';
 ```
 
-Configurá `DB_HOST` con el DNS privado de MySQL. Definí `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD` y `APP_ALLOWED_ORIGINS`. Reservá las credenciales administrativas para la inicialización y mantenimiento, y mantené MySQL sin un TCP Proxy público. Comprobá `SELECT 1 FROM contacts LIMIT 0;` y `SHOW GRANTS;` con la cuenta de ejecución. La sonda `/health` comprueba la conexión mediante `SELECT 1`. [Red privada de Railway](https://docs.railway.com/networking/private-networking/how-it-works) · [Permisos MySQL](https://dev.mysql.com/doc/refman/8.4/en/grant.html)
+En el servicio PHP, configurá `DB_HOST` con el DNS privado de MySQL, `DB_PORT` con su puerto interno, `DB_DATABASE` con el esquema y `DB_USERNAME` con la cuenta nueva. Configurá también `APP_ALLOWED_ORIGINS` para el origen HTTPS. Las credenciales administrativas quedan en el servicio de MySQL y en el canal de administración autorizado. [Red privada de Railway](https://docs.railway.com/networking/private-networking/how-it-works) · [Permisos MySQL](https://dev.mysql.com/doc/refman/8.4/en/grant.html)
+
+Para comprobar la cuenta de ejecución, abrí una consola en el servicio de MySQL y usá el cliente con su contraseña. Ajustá el puerto y el esquema si difieren del ejemplo.
+
+```sh
+railway ssh --service MySQL --environment production
+```
+
+```sh
+mysql --protocol=TCP --host=127.0.0.1 --port=3306 \
+    --user=contact_runtime --password --database=contact_db \
+    --execute='SELECT CURRENT_USER(); SHOW GRANTS; SELECT 1 FROM contacts LIMIT 0;'
+```
+
+`SHOW GRANTS` debe limitarse a los permisos de tabla y columnas del ejemplo, además de `USAGE`. Después del despliegue, comprobá además el CRUD con la aplicación. `/health` ejecuta `SELECT 1`, que solo confirma conectividad. [Railway SSH](https://docs.railway.com/cli/ssh)
+
+Lista de cierre y despliegue
+---------------------------
+
+- [ ] Verificar las suites y las auditorías de las dependencias del PR. Revisar el escaneo de la imagen que se publicará, incluida su arquitectura y las correcciones disponibles.
+- [ ] Confirmar que la base contiene exclusivamente datos ficticios. Mantener el volumen y preparar la cuenta de ejecución de mínimo privilegio antes del despliegue. Si Railway despliega al integrar a `main`, completar estos pasos antes del merge.
+- [ ] Tras el merge, retirar del servicio PHP `APP_CONTACT_MANAGEMENT_ENABLED`, `APP_ENV` y `APP_DEBUG` si todavía están configuradas. El código actual ya no las lee. Conservar `APP_ALLOWED_ORIGINS`, `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD` y el `PORT` que usa Railway.
+- [ ] Verificar `/health`, búsqueda y CRUD con un contacto ficticio. Revisar redirección HTTPS, cabeceras, HSTS y privacidad de los logs HTTP con los [comandos de verificación](docs/SECURITY.md).
 
 Gestión individual de contactos
 -------------------------------
@@ -245,6 +268,15 @@ YAML
 
 Pruebas automatizadas
 ---------------------
+
+Las auditorías de dependencias también se pueden ejecutar desde la raíz con Docker Compose y Node.js 24.
+
+```sh
+docker compose --profile tools run --build --rm --no-deps -T tools composer audit --locked
+npm --prefix tests/Frontend audit --package-lock-only
+```
+
+La [revisión de seguridad](docs/SECURITY.md) describe los avisos de la imagen, la verificación de los recursos frontend locales y el escaneo manual con Trivy.
 
 Para ejecutar las pruebas unitarias del validador y el servicio de contactos desde la raíz del repositorio, usa la imagen PHP 8.4 con las extensiones `intl` y `mbstring`. La suite usa un repositorio simulado.
 

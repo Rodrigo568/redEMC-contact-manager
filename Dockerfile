@@ -1,6 +1,8 @@
 FROM composer:2 AS composer-bin
 FROM php:8.4-apache-trixie AS php-runtime
 RUN apt-get update \
+    && apt-get install -y --no-install-recommends --only-upgrade libzstd1 \
+    && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' libzstd1)" ge 1.5.7+dfsg-1+deb13u1 \
     && apt-get install -y --no-install-recommends libicu-dev libicu76 \
     && docker-php-ext-install -j"$(nproc)" intl pdo_mysql opcache \
     && apt-get purge -y --auto-remove libicu-dev icu-devtools \

@@ -36,6 +36,14 @@ Gestión individual
 - Navegador: revisar menú, Escape, foco, cancelación, duplicados, `412`, resultado incierto, última página y edición que deja de coincidir. Comprobar ambos temas a 320, 390, 768 y 1440 px.
 - Regresión: mantener alta, listado, búsqueda y paginación con la matriz existente de Playwright.
 
+Cadena de suministro y despliegue
+---------------------------------
+
+- CI: ejecutar `composer audit --locked` una vez en `http-tests` y `npm audit --package-lock-only` una vez en `validation-parity`. La matriz Playwright conserva sus casos y proyectos.
+- Recursos locales: revisar las versiones efectivas de CSS, JavaScript, SVG y tipografía contra sus paquetes oficiales y consultar los avisos por versión. npm audit cubre el lockfile de testing.
+- Imagen: generar localmente un informe de Trivy para la imagen de producción. Registrar la arquitectura, la fecha de la base de avisos, la duración y la relevancia de los hallazgos.
+- Railway: verificar permisos de la cuenta de ejecución, redirección HTTPS, cabeceras, HSTS y registros del proxy. Los comandos están en el [README](../README.md) y en [SECURITY.md](SECURITY.md). Usar únicamente datos ficticios.
+
 Quality gates
 -------------
 PHP syntax, PHPCS PSR-12, PHPStan nivel acordado, PHPUnit, Playwright para flujos críticos y build Docker. El workflow de CI incluye las suites unitaria y HTTP sin MySQL, la integración de persistencia, la suite de la API y los smoke tests de disponibilidad y recuperación. El frontend agrega la paridad en 70 casos con los validadores de JavaScript y PHP y una matriz E2E que ejecuta dos tamaños por navegador contra Apache y MySQL aislados. Los análisis con axe cubren estados representativos y complementan la evaluación manual. Los artefactos de fallos usan exclusivamente los datos ficticios de las pruebas.
