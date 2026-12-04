@@ -10,6 +10,7 @@
     --canvas: #fff;
     --surface: #fff;
     --subtle-surface: #f5f7fb;
+    --contact-menu-highlight: var(--subtle-surface);
     --text: #172033;
     --text-muted: #536176;
     --divider: #dce2ec;
@@ -36,6 +37,7 @@
     --canvas: #10131c;
     --surface: #191e2b;
     --subtle-surface: #191e2b;
+    --contact-menu-highlight: color-mix(in srgb, var(--primary) 22%, var(--surface));
     --text: #f1f4fa;
     --text-muted: #a0abc0;
     --divider: #30394b;
@@ -972,7 +974,7 @@ body {
 }
 
 .contact-menu button:is(:hover, :focus-visible) {
-    background: var(--subtle-surface);
+    background: var(--contact-menu-highlight);
 }
 
 .contact-menu button:focus-visible {
