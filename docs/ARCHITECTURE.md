@@ -1,106 +1,81 @@
-# Arquitectura y estándares
+Arquitectura y estándares
+=========================
 
-Estado: diseño que se pensó, sujeto a validación durante la implementación.
-
-Se utilizará una aplicación monolítica modular, con frontend y API en el mismo origen, PHP 8.4, Composer, Apache, MySQL 8.4, Bootstrap 5 y jQuery. Un repositorio y dos servicios de despliegue: aplicación y MySQL. El acceso a MySQL será privado en Railway.
+Contact Manager es un monolito modular con la interfaz y la API en el mismo origen. Apache sirve los recursos estáticos. PHP atiende las rutas y accede a MySQL por una conexión privada. La interfaz usa Bootstrap y jQuery.
 
 ```mermaid
 flowchart TD
-    UI[Vista HTML Bootstrap jQuery] -->|HTTP JSON| HTTP[Front Controller y Middleware]
+    UI[Vista HTML, Bootstrap y jQuery] -->|HTTP JSON| HTTP[Front controller y middleware]
     HTTP --> C[Controller]
     C --> S[Service]
     S --> V[Validator]
-    S --> R[Repository Interface]
-    R -.-> P[PDO Repository]
+    S --> R[Contrato del repositorio]
+    R -.-> P[Repositorio PDO]
     P --> DB[(MySQL)]
     HTTP --> L[LoggerInterface]
 ```
 
-## Responsabilidades
+Responsabilidades e inyección de dependencias
+---------------------------------------------
 
-| Componente  | Responsabilidad                                                               |
-| ----------- | ----------------------------------------------------------------------------- |
-| Vista       | Presentación y renderizado seguro con jQuery; actualización por AJAX.         |
-| Controller  | Interpretación de solicitudes, invocación del servicio y respuestas HTTP.     |
-| Service     | Reglas de negocio y coordinación de la operación.                             |
-| Validator   | Validación y normalización de datos.                                          |
-| Repository  | Contrato de persistencia e implementación mediante PDO parametrizado.         |
-| Model y DTO | Representación tipada de contactos y datos de entrada cuando aporte claridad. |
-| Middleware  | Identificación de solicitudes, logging, errores y seguridad.                  |
+| Componente | Responsabilidad |
+|---|---|
+| Vista | Renderiza el formulario y el directorio. Actualiza la interfaz mediante AJAX. |
+| Controlador | Interpreta la solicitud HTTP, llama al servicio y construye la respuesta. |
+| Servicio | Coordina la validación y las operaciones de contactos. |
+| Validador | Aplica las reglas de entrada y normalización. |
+| Repositorio | Persiste y consulta contactos mediante el contrato `ContactRepository`. |
+| Modelo y DTO | Representan el contacto persistido y los datos de entrada normalizados. |
+| Middleware | Aplica cabeceras, maneja errores y registra la solicitud. |
 
-Dependencias mediante constructor y composición centralizada. Se aplicará SOLID de forma proporcional: una responsabilidad por componente, contratos pequeños y dependencias sobre interfaces cuando permitan sustitución o testing. Evitar interfaces y capas sin utilidad concreta.
+MVC separa la interfaz, la entrega HTTP y el acceso a datos. El contrato del repositorio permite probar el servicio con un repositorio simulado y verificar PDO y MySQL en una suite de integración. Las dependencias se reciben por constructor y `HttpApplicationFactory` centraliza la composición de rutas, servicios y middleware. El router y las implementaciones PSR cubren las necesidades HTTP del monolito con una composición explícita.
 
-Validación de contactos
------------------------
+El repositorio recibe una fábrica de PDO que se invoca al necesitar la conexión. Esto permite rechazar solicitudes inválidas antes de abrir MySQL. `ContactValidator` utiliza `intl` para NFC y `mbstring` para medir nombres en UTF-8. El controlador valida `page` antes de pasar la query original a `ContactSearchValidator`, que detecta parámetros repetidos y codificación inválida.
 
-`ContactValidator` valida todos los campos del alta y la edición y devuelve un DTO de solo lectura. Usa `intl` para normalizar el nombre a NFC y `mbstring` para medir su longitud en UTF-8. Si hay datos inválidos, `ContactValidationException` reúne los mensajes públicos en español por campo y conserva un diagnóstico fijo en inglés.
-
-`ContactService` recibe el contrato `ContactRepository` por constructor y solicita el alta una vez validado el DTO. También delega la paginación en el repositorio. La composición HTTP entrega una fábrica de PDO a `PdoContactRepository`, que la invoca en la primera operación de persistencia.
-
-El controlador valida primero `page` y entrega la query original a `ContactSearchValidator` para detectar repeticiones y codificaciones inválidas antes de que se pierdan al interpretar los parámetros. El validador devuelve el término normalizado o `null`. `ContactService` lo pasa al repositorio. Un rechazo de la entrada se resuelve antes de invocar la fábrica de PDO.
-
-En el navegador, `contact-search.js` valida y normaliza el término, `contact-api.js` envía la consulta AJAX y `contacts.js` coordina el filtro, la página y el renderizado. La vista invalida la consulta anterior desde que cambia el término. `confirmation.js` controla el plazo, la pausa y el cierre de las confirmaciones en el formulario.
-
-Base HTTP
----------
-
-`public/index.php` conecta Monolog, la sonda MySQL, el repositorio de contactos y los orígenes admitidos con `HttpApplicationFactory`, que compone las factories, las rutas y la cola de middleware. La suite HTTP usa la misma composición con una sonda y un repositorio simulados. Diactoros construye la solicitud PSR-7 y las respuestas mediante factories PSR-17. Stratigility ejecuta la cola PSR-15 y `SapiEmitter` emite la respuesta final en Apache.
-
-`HttpApplication` genera el Request ID antes de construir la solicitud y comparte el contexto con la cola. El middleware de registro envuelve al de cabeceras, que a su vez envuelve al manejador central de excepciones. Al regresar del router, la respuesta recibe primero las cabeceras y luego se registra su estado final. Los fallos al preparar la solicitud o fuera del manejador usan el mismo generador de errores, las mismas cabeceras y el mismo registro.
-
-El router resuelve rutas exactas por método y devuelve 404 para rutas desconocidas o 405 con `Allow` cuando la ruta existe. `GET /` sirve la vista de contactos desde `src/View/contacts.html`, sin abrir una conexión a MySQL. Apache entrega los estilos, scripts y demás recursos desde `public/assets/`. La sonda de `GET /health` abre la conexión al atender la solicitud y ejecuta `SELECT 1`. `ContactController` atiende `GET` y `POST /api/contacts`, verifica la entrada HTTP antes de invocar al servicio y serializa los contactos con fechas RFC 3339 en UTC. Usa `ErrorResponder` para los rechazos esperados.
-
-La composición registra siempre el recurso individual. El router busca primero la ruta exacta, luego un prefijo registrado con un único segmento final variable. Envía el segmento como atributo PSR-7 al controlador y registra la plantilla de la ruta. `ContactWriteRequest` comparte la lectura acotada de JSON y el control de origen entre el alta y la gestión individual.
-
-`GET /docs` entrega la vista de Swagger UI y `GET /docs/openapi.yaml` sirve el archivo versionado. Ambas rutas usan el mismo controlador de archivos que `GET /`, con rutas de archivo fijas, y no abren una conexión a MySQL. La imagen de producción incorpora el contrato y los recursos locales de Swagger UI. El servidor declarado en OpenAPI es relativo al origen.
-
-Apache limita el cuerpo HTTP a 16 KiB. PHP mantiene el límite de 8 KiB para JSON y lee el cuerpo desde `php://input`, con el procesamiento automático de formularios y archivos desactivado. Las respuestas de Apache, incluidos los rechazos de infraestructura, pueden quedar fuera del contrato de errores de PHP.
-
-En el navegador, `contact-menu.js` maneja el menú de fila y `contact-actions.js` el diálogo y su estado. `contact-fields.js` comparte la presentación de errores del registro y la edición. El módulo de API envía la etiqueta recibida del detalle, y el directorio reutiliza su mecanismo de cancelación y renovación de páginas después de una escritura.
-
-Modelo de datos
+HTTP e interfaz
 ---------------
 
-| Columna      | Tipo           | Restricciones                                                         |
-| ------------ | -------------- | --------------------------------------------------------------------- |
-| `id`         | `INT UNSIGNED` | Clave primaria autoincremental                                        |
-| `name`       | `VARCHAR(150)` | `NOT NULL`                                                            |
-| `email`      | `VARCHAR(254)` | `NOT NULL`, `UNIQUE uq_contacts_email`                                |
-| `phone`      | `VARCHAR(10)`  | `NULL`, `UNIQUE uq_contacts_phone`, `CHECK chk_contacts_phone_format` |
-| `created_at` | `TIMESTAMP`    | `NOT NULL`, `DEFAULT CURRENT_TIMESTAMP`                              |
+`public/index.php` conecta Monolog, la sonda de MySQL, el repositorio y los orígenes permitidos con `HttpApplicationFactory`. Diactoros implementa los mensajes PSR-7 y las factories PSR-17. Stratigility ejecuta el middleware PSR-15 y `SapiEmitter` emite la respuesta en Apache.
 
-`database/schema.sql` define la tabla `contacts` con InnoDB, `utf8mb4` y la collation `utf8mb4_0900_as_ci`, insensible a mayúsculas y sensible a acentos. Los índices únicos garantizan la unicidad incluso con inserciones concurrentes. El repositorio usa el nombre del índice informado por MySQL para distinguir `DuplicateEmailException` de `DuplicatePhoneException`.
+`HttpApplication` genera el Request ID antes de construir la solicitud. El middleware de logging envuelve al de cabeceras, que a su vez envuelve al manejador central de excepciones. Así se registran el estado final y la ruta reconocida, incluso cuando falla la solicitud. Los errores que ocurren fuera del manejador usan el mismo generador de respuestas, cabeceras y registro. [Política de respuestas HTTP](SECURITY.md#política-de-respuestas-http)
 
-El teléfono se guarda como texto para conservar el cero inicial y el índice único admite varios `NULL`. El `CHECK` exige exactamente nueve dígitos ASCII con prefijo `09` para cualquier teléfono informado. El ancho de diez caracteres permite que la restricción detecte un espacio sobrante.
+El router resuelve primero las rutas exactas y luego el patrón de un único segmento variable para `/api/contacts/{id}`. Devuelve `404` para rutas desconocidas y `405` con `Allow` si el método no está registrado. `/health` ejecuta `SELECT 1`. El controlador de archivos sirve `/`, `/docs` y `/docs/openapi.yaml` desde rutas fijas, sin conectar a MySQL. Swagger UI usa el YAML versionado con un servidor relativo al origen.
 
-El índice `idx_contacts_created_at_id` cubre el orden `created_at DESC, id DESC`. El repositorio lee el total y las filas de cada página en una transacción de solo lectura con aislamiento `REPEATABLE READ` de InnoDB para compartir una instantánea.
+`ContactWriteRequest` comparte el control de origen y la lectura de JSON de POST y PUT. Apache corta cuerpos de más de 16 KiB y PHP mantiene el límite de 8 KiB para JSON. `DELETE` exige un cuerpo vacío. La API devuelve las fechas en RFC 3339 UTC.
 
-Cuando se informa `search`, el conteo y la consulta paginada comparten el predicado y los parámetros. `PdoContactRepository` enlaza el patrón con marcadores distintos para nombre, email y celular. Usa `ESCAPE '!'` y escapa `!`, `%` y `_` en el término antes de agregar los comodines exteriores. Solo el predicado de `name` usa `COLLATE utf8mb4_0900_ai_ci`. La definición de columnas, las collations de email y celular y las restricciones de unicidad se mantienen.
+jQuery realiza las solicitudes AJAX al mismo origen para registrar contactos, paginar y buscar sin recargar. Los módulos del directorio coordinan el filtro, la cancelación de consultas obsoletas y el renderizado. Los módulos de acciones de fila y campos comparten el tratamiento de los errores de alta y edición. El navegador presenta las fechas en la zona horaria de Uruguay. [Diseño de interacción](UX_DESIGN.md)
 
-El modelo `Contact` es `readonly` y el repositorio usa `DateTimeImmutable` en UTC para hidratar la fecha de creación.
+Persistencia e índices
+----------------------
 
-`ContactRepresentation` codifica el JSON individual y genera su huella SHA-256. El `ETag` del `GET` es esa huella entre comillas dobles. En cada escritura el repositorio lee por clave primaria con `SELECT ... FOR UPDATE`, comprueba la huella de la fila bloqueada y aplica y confirma el cambio dentro de la misma transacción. El `PUT` conserva el ID y la fecha original. El índice único de MySQL resuelve los conflictos entre registros diferentes.
+| Columna | Tipo | Restricciones |
+|---|---|---|
+| `id` | `INT UNSIGNED` | Clave primaria autoincremental |
+| `name` | `VARCHAR(150)` | `NOT NULL` |
+| `email` | `VARCHAR(254)` | `NOT NULL`, `UNIQUE uq_contacts_email` |
+| `phone` | `VARCHAR(10)` | `NULL`, `UNIQUE uq_contacts_phone`, `CHECK chk_contacts_phone_format` |
+| `created_at` | `TIMESTAMP` | `NOT NULL`, `DEFAULT CURRENT_TIMESTAMP` |
 
-La huella representa contenido, no historial. Si un contacto cambia y vuelve exactamente a la representación que leyó el cliente, recupera la misma etiqueta. Cambiar la serialización también puede invalidar etiquetas aunque la fila conserve los mismos datos. Una columna de versión monotónica permitiría distinguir revisiones con contenido idéntico y requeriría migrar el esquema.
+El [esquema](../database/schema.sql) usa InnoDB y `utf8mb4_0900_as_ci`, insensible a mayúsculas y sensible a acentos. Los índices únicos hacen cumplir la unicidad ante escrituras concurrentes. El repositorio distingue el conflicto de email del de celular a partir del índice que identifica MySQL.
 
-Compose crea la cuenta de ejecución al inicializar el volumen, después de aplicar el esquema con la cuenta administrativa. La cuenta de ejecución tiene `SELECT` y `DELETE` sobre `contacts`, e `INSERT` y `UPDATE` sobre `name`, `email` y `phone`. Los perfiles de API y navegador usan la misma inicialización de permisos. Las credenciales administrativas quedan fuera del servicio PHP.
+El celular se guarda como texto para conservar el cero inicial. El ancho permite que el `CHECK` detecte caracteres sobrantes. El índice único admite varios `NULL`. El modelo `Contact` es `readonly` y su fecha se hidrata como `DateTimeImmutable` en UTC.
 
-## Estándares y calidad
+PDO usa consultas preparadas nativas y enlaza los valores recibidos. El índice `idx_contacts_created_at_id` cubre el orden `created_at DESC, id DESC`. La paginación ejecuta el conteo y la lectura de filas en una transacción de solo lectura con aislamiento `REPEATABLE READ`, para compartir la misma instantánea de InnoDB.
 
-- PSR-1 y PSR-12 para estilo; PSR-4 para autoloading; PSR-3 para logging mediante Monolog.
-- PSR-7, PSR-15 y PSR-17 para mensajes HTTP, handlers, middleware y factories.
-- Tipado estricto, nombres en inglés, PHPDoc para contratos, excepciones y tipos no expresables directamente. Evitar comentarios redundantes.
-- PHPStan a nivel 10, PHP_CodeSniffer y PHPUnit son dependencias de desarrollo. Playwright cubre los flujos de usuario. Las dependencias se fijan en los lockfiles y se auditan en CI.
-- OpenAPI como contrato de API; Swagger UI como visualización del mismo documento, sin duplicar la especificación en atributos PHP.
+La búsqueda comparte el predicado entre conteo y página. El repositorio enlaza el término por separado para nombre, email y celular y escapa `!`, `%` y `_` con `ESCAPE '!'`. Solo el nombre usa `COLLATE utf8mb4_0900_ai_ci` para buscar sin distinguir acentos.
 
-## Decisiones y límites
+El comodín inicial impide utilizar los índices de los campos como rangos de búsqueda. MySQL puede recorrer el índice de orden para encontrar las primeras coincidencias. El conteo exacto y el `OFFSET` profundo tienen un costo que aumenta con el volumen. En el benchmark local de 20.000 contactos, el p95 HTTP fue de hasta 9,59 ms. Para esta demo se conservaron las consultas y los índices existentes. [Mediciones y planes](TEST_PLAN.md#rendimiento-de-consultas)
 
-MVC con Service y Repository en lugar de un framework completo: facilita probar reglas de negocio y persistencia de manera independiente, a cambio de más componentes. No implementar un framework HTTP propio completo.
+Concurrencia en ediciones y bajas
+---------------------------------
 
-La búsqueda parcial con comodín inicial no permite un recorrido por rango en los índices de los campos de búsqueda. Con 20.000 contactos de prueba, MySQL recorrió la tabla para el conteo filtrado y usó el índice de orden para obtener las primeras ocho coincidencias. En la última página sin filtro eligió recorrer y ordenar la tabla. El p95 HTTP fue de hasta 9,59 ms en ese conjunto local. Las mediciones respaldan conservar las consultas y los índices actuales para la demo. [Metodología y resultados](TEST_PLAN.md#rendimiento-de-consultas)
+`ContactRepresentation` genera el `ETag` con SHA-256 sobre los bytes JSON del detalle. Al editar o eliminar, el repositorio busca por clave primaria con `SELECT ... FOR UPDATE`, compara la etiqueta de `If-Match` con la representación de la fila bloqueada y confirma el cambio en la misma transacción. La edición conserva el ID y la fecha original. Los índices únicos resuelven los conflictos entre contactos diferentes.
 
-La demo pública permite realizar todas las operaciones de contactos sin autenticación ni autorización. Se reserva a datos ficticios. Para trabajar con datos reales hace falta incorporar autenticación y aplicar autorización por contacto y operación antes de acceder al repositorio.
+La huella identifica una representación. Si un contacto cambia y luego recupera el mismo contenido, recupera también su etiqueta. Cambiar la serialización puede invalidarla aunque se conserve la fila. Una columna de versión monotónica distinguiría revisiones de contenido idéntico a costa de una migración.
 
-Docker Compose para desarrollo y pruebas; Dockerfile para Railway. CI con GitHub Actions y despliegue desde main tras verificaciones. No se necesitan varios repositorios ni servicios de frontend independientes.
+Entornos y estándares
+---------------------
 
-La etapa de construcción instala dependencias con Composer. La imagen de producción copia las dependencias de ejecución, el código y los recursos públicos. Conserva Apache, PHP y las extensiones necesarias. Las herramientas de desarrollo se quedan en las etapas de construcción y pruebas, o se retiran del sistema de archivos de ejecución cuando vienen de la imagen base.
+Docker Compose reúne Apache y MySQL para desarrollo y crea una base descartable en las pruebas de integración. El Dockerfile construye la imagen de Railway con la configuración de arranque, los recursos públicos, el contrato OpenAPI y las dependencias de ejecución. Las herramientas de desarrollo se instalan en la etapa de pruebas. La demo usa un servicio web y un servicio MySQL, con una cuenta de ejecución separada de la cuenta de esquema. [Procedimiento de despliegue](../README.md#despliegue-en-railway) · [Permisos MySQL](SECURITY.md#acceso-público-y-permisos)
+
+Se usa tipado estricto y PHPDoc para contratos, excepciones y tipos que requieren precisión. Composer verifica el autoload PSR-4, PHP_CodeSniffer aplica PSR-12 y Monolog implementa PSR-3. PHPStan, PHP_CodeSniffer, PHPUnit y Playwright son herramientas de desarrollo. [Pruebas y controles de calidad](TEST_PLAN.md#controles-de-calidad)

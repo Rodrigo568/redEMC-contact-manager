@@ -1,6 +1,7 @@
-## Diseño de interacción - propuesta
+Diseño de interacción y accesibilidad
+====================================
 
-Aplicar las 10 heurísticas de Nielsen como criterios de diseño, no como declaración de cumplimiento sin evaluar. Referencia: https://www.nngroup.com/articles/ten-usability-heuristics/ . Objetivo de accesibilidad: WCAG 2.2 AA donde corresponda; no afirmar certificación.
+Las diez heurísticas de Nielsen orientan la revisión de la interfaz. La evaluación de accesibilidad toma como referencia WCAG 2.2 AA cuando corresponde. [Heurísticas de Nielsen](https://www.nngroup.com/articles/ten-usability-heuristics/)
 
 | Heurística                         | Aplicación verificable                                                                                    |
 | ---------------------------------- | --------------------------------------------------------------------------------------------------------- |
@@ -15,11 +16,12 @@ Aplicar las 10 heurísticas de Nielsen como criterios de diseño, no como declar
 | Reconocer/diagnosticar/recuperarse | Mensajes específicos y accionables; foco en primer error; diferenciar alta exitosa de fallo de recarga.   |
 | Ayuda y documentación              | Indicaciones breves junto a los campos que las requieren.                                                |
 
-## Layout propuesto
+Distribución y navegación
+-------------------------
 
 En escritorio, el formulario ocupa un tercio y el directorio dos tercios. Un divisor separa ambas secciones sobre la misma superficie. A menos de 992 px, se apilan en orden de lectura. El directorio utiliza una lista semántica con iniciales, nombre y email agrupados, y separadores finos entre contactos. Desde 768 px, los encabezados Contacto, Celular y Fecha de alta se alinean con los datos, en texto secundario sobre la misma superficie. En pantallas más estrechas, el celular y la fecha se agrupan debajo de la identidad y se distinguen por su icono y etiqueta. Los nombres y correos largos pueden ocupar varias líneas.
 
-La vista usa Instrument Sans y Lucide. El azul destaca el foco. El tema claro se aplica por defecto. El menú de tema indica la opción activa y guarda la elección en `localStorage`. La opción **Usar sistema** sigue los cambios de `prefers-color-scheme`. El menú admite las flechas y se cierra con Escape, que devuelve el foco al botón. El efecto de cambio se omite con movimiento reducido. Los estados de error, aviso y confirmación tienen texto, icono o asociación con el campo y colores propios para cada tema.
+La vista usa Instrument Sans y Lucide. El azul destaca el foco. El primer Tab lleva a **Nombre**. Después del email, el celular y el botón de registro, el foco pasa al selector **Tema** del encabezado. El tema claro se aplica por defecto y la elección se guarda en `localStorage`. **Usar sistema** sigue `prefers-color-scheme`. El menú admite las flechas y Escape devuelve el foco al botón. Con movimiento reducido se omite la transición del tema.
 
 Nombre y email tienen el atributo `required`, una etiqueta visible con asterisco rojo y una leyenda junto a los campos. El celular se identifica como opcional y muestra un ejemplo del formato. La validación enfoca el primer campo con errores y asocia el mensaje con el input. Si llega un rechazo después de que el usuario movió el foco fuera del formulario, se anuncia el mensaje y se mantiene el foco actual. Al corregir un campo desaparece su error sin generar anuncios en cada pulsación. El botón **Registrar contacto** indica cuándo hay un alta en curso. La confirmación se anuncia sin desplazar el foco.
 
@@ -39,6 +41,7 @@ Un botón de tres puntos al final de cada fila abre las acciones. El menú se al
 
 Un conflicto conserva el borrador hasta que el visitante revisa la versión actual y elige qué datos usar. Los errores y las opciones de recuperación permanecen visibles. El foco vuelve al botón de la fila o pasa a una fila próxima o al encabezado si esa fila desaparece. La edición y eliminación usan la misma confirmación que el alta, con cinco segundos de tiempo activo, cierre manual y salida de 280 ms. Los menús y diálogos respetan la preferencia de movimiento reducido.
 
-## Evaluación antes de entrega
+Evaluación antes de entrega
+--------------------------
 
-Probar 320/390/768/1440 px, zoom 200%, navegación Tab/Shift+Tab/Enter, foco visible, labels asociados, aria-invalid y aria-describedby, contraste 4.5:1 texto normal y 3:1 texto grande, estados no dependientes de color, reduced-motion. Probar error múltiple, duplicado, cero registros, más de ocho, búsqueda sin resultado y red lenta. Ejecutar axe si disponible y revisar manualmente. Registrar hallazgo, severidad, solución y evidencia real; una evaluación propia no equivale a test con usuarios.
+Revisá 320, 390, 768 y 1440 px, zoom del 200 %, teclado, foco visible, etiquetas asociadas y estados distinguibles sin depender del color. Comprobá contraste de 4,5:1 en texto normal y 3:1 en texto grande, anuncios de errores y movimiento reducido. Probá errores múltiples, duplicados, directorio vacío, más de ocho contactos, búsqueda sin coincidencias y red lenta. Las pruebas con axe complementan la revisión manual. [Cobertura de navegador](TEST_PLAN.md#selección-de-pruebas-de-navegador)

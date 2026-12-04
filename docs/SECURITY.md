@@ -1,12 +1,13 @@
-## Seguridad - modelo de amenazas acotado
+Seguridad y modelo de amenazas
+==============================
 
 | Riesgo                  | Control y verificación                                                                                                                                                                                                       |
 | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | SQL injection           | PDO preparado nativo, tipos y allowlists para identificadores; tests adversariales.                                                                                                                                          |
 | XSS                     | .text()/textContent o escape contextual en PHP; CSP compatible con assets locales; tests de render.                                                                                                                          |
 | Duplicados concurrentes | UNIQUE en MySQL; mapear error de integridad a campo sin filtrar mensaje SQL.                                                                                                                                                 |
-| Abuso de demo pública   | Limitar body, validar Content-Type y método; rate limit razonable con 429/Retry-After si se implementa. No depender de memoria PHP por request, no confiar ciegamente en X-Forwarded-For; documentar almacenamiento y proxy. |
-| Cross-origin writes     | API JSON same-origin, no CORS abierto, rechazar origen ajeno cuando presente; no reemplaza autenticación.                                                                                                                    |
+| Abuso de demo pública   | Se limita el cuerpo y se validan el método y el tipo de contenido. El acceso público carece de cuotas por visitante. |
+| Escrituras desde otro origen | La UI consulta la API en el mismo origen. La API rechaza orígenes ajenos cuando se envía `Origin` y carece de CORS abierto. |
 | Exposición de secretos  | .env fuera de Git, document root public/, DB privada, permisos mínimos, revisar historial y logs.                                                                                                                            |
 | PII                     | La aplicación registra un evento fijo, Request ID, método reconocido, ruta registrada, estado, duración y un código interno cuando corresponde. Excluye URLs crudas, queries, cuerpos, cabeceras entrantes, credenciales, datos personales y excepciones originales. |
 | Fallos internos         | Los errores públicos genéricos se presentan en español con Request ID. Los diagnósticos usan valores controlados en inglés y las trazas quedan fuera de las respuestas. |
@@ -15,7 +16,7 @@
 Política de respuestas HTTP
 ---------------------------
 
-Las respuestas que genera la aplicación PHP incluyen `X-Request-ID`, `X-Content-Type-Options`, `Referrer-Policy`, protección contra enmarcado y una CSP de mismo origen. Apache aplica `X-Content-Type-Options: nosniff` también a recursos estáticos y a errores propios. Las respuestas que genera directamente no reciben el Request ID ni las demás cabeceras de PHP. HSTS queda pendiente de comprobar el dominio HTTPS efectivo en Railway.
+Las respuestas que genera la aplicación PHP incluyen `X-Request-ID`, `X-Content-Type-Options`, `Referrer-Policy`, protección contra enmarcado y una CSP de mismo origen. Apache aplica `X-Content-Type-Options: nosniff` también a recursos estáticos y a errores propios. Las respuestas que genera directamente no reciben el Request ID ni las demás cabeceras de PHP. El estado de HSTS se registra en la [verificación del dominio](#verificación-del-dominio).
 
 La política aplica `Cache-Control: no-store` a las respuestas PHP, incluidos los datos de contactos. La CSP limita los recursos al mismo origen y bloquea el código inline. La vista usa el CSS de Bootstrap, la tipografía y los iconos locales. El selector de tema guarda únicamente la preferencia visual. Los datos ficticios de interfaz se conservan en el directorio de pruebas, excluido de la imagen de producción.
 
@@ -38,14 +39,84 @@ Acceso público y permisos
 
 La aplicación es una demo pública para datos ficticios. Cualquier visitante puede consultar, buscar, registrar, editar y eliminar contactos. La demo carece de autenticación, autorización y cuotas por visitante. El contenido puede copiarse, alterarse o borrarse, y el uso intensivo puede afectar la disponibilidad. Los identificadores son secuenciales y `If-Match` protege la concurrencia. Si una fila recupera exactamente su contenido anterior, también recupera la misma etiqueta.
 
-La cuenta de MySQL de la aplicación tiene `SELECT` y `DELETE` sobre `contacts`, e `INSERT` y `UPDATE` limitados a `name`, `email` y `phone`. Las operaciones de esquema y administración de usuarios se reservan a una cuenta separada. El README indica cómo revisar los permisos efectivos en un volumen existente y preparar la cuenta de Railway.
+La cuenta de ejecución requiere `SELECT` y `DELETE` sobre `contacts`, e `INSERT` y `UPDATE` limitados a `name`, `email` y `phone`. Las operaciones de esquema y administración de usuarios se reservan a una cuenta separada.
 
 Un sistema con datos reales requiere autenticar al usuario, autorizar el acceso por contacto y operación y definir políticas de privacidad, retención y protección contra abuso.
+
+MySQL en Railway
+----------------
+
+Usá el túnel SSH para entrar con la cuenta administrativa. El servicio MySQL y el servicio web deben estar en el mismo entorno, con MySQL en la red privada. Conservá el volumen y tomá un respaldo si corresponde. Desde la raíz del repositorio, con Railway CLI vinculada al proyecto y el cliente `mysql` instalado, ejecutá el siguiente comando. Ajustá el nombre del servicio y el entorno si difieren. [Conexión por SSH](https://docs.railway.com/cli/connect)
+
+```sh
+railway connect MySQL --environment production --ssh
+```
+
+Confirmá la base activa y la versión antes de inicializarla. `SOURCE` lee el archivo local. `CREATE TABLE IF NOT EXISTS` conserva las filas y la definición existentes, por lo que una diferencia con el esquema versionado requiere una migración revisada.
+
+```sql
+SELECT DATABASE(), VERSION();
+SOURCE database/schema.sql;
+SHOW CREATE TABLE contacts\G
+SHOW INDEX FROM contacts;
+SHOW FULL COLUMNS FROM contacts;
+```
+
+Para una cuenta nueva, reemplazá `contact_db` por el esquema efectivo. Conservá la contraseña que genera MySQL directamente en `DB_PASSWORD` del servicio web. Las demás variables figuran en el [README](../README.md#despliegue-en-railway).
+
+```sql
+CREATE USER 'contact_runtime'@'%' IDENTIFIED BY RANDOM PASSWORD;
+GRANT SELECT, DELETE, INSERT (name, email, phone), UPDATE (name, email, phone)
+    ON `contact_db`.contacts TO 'contact_runtime'@'%';
+SHOW GRANTS FOR 'contact_runtime'@'%';
+```
+
+Si ya existe una cuenta dedicada, revisá sus concesiones y ajustá únicamente los permisos que excedan ese alcance. Para verificar la cuenta efectiva, abrí una consola en el servicio MySQL y conectate con su usuario y contraseña. Usá el puerto interno y el nombre de base correctos.
+
+```sh
+railway ssh --service MySQL --environment production
+```
+
+```sh
+mysql --protocol=TCP --host=127.0.0.1 --port=3306 \
+    --user=contact_runtime --password --database=contact_db \
+    --execute='SELECT CURRENT_USER(); SHOW GRANTS; SELECT 1 FROM contacts LIMIT 0;'
+```
+
+En `SHOW GRANTS` deben figurar `USAGE` y los permisos de tabla y columnas del ejemplo. `/health` ejecuta `SELECT 1` y confirma la conexión. La prueba de API verifica en MySQL aislado que la cuenta de ejecución pueda operar sobre contactos y que se le denieguen cambios de esquema, columnas protegidas y administración de usuarios.
+
+MySQL local
+-----------
+
+En un volumen nuevo, Docker Compose aplica el esquema y crea la cuenta de ejecución. Para revisar o inicializar un volumen existente, abrí el cliente como administrador. El esquema aparece montado dentro del contenedor.
+
+```sh
+docker compose up -d mysql
+docker compose exec mysql sh -c \
+    'exec mysql --protocol=SOCKET --user=root --password --database="$MYSQL_DATABASE"'
+```
+
+```sql
+SOURCE /docker-entrypoint-initdb.d/01-contacts.sql;
+SHOW CREATE TABLE contacts\G
+SHOW FULL COLUMNS FROM contacts;
+SHOW INDEX FROM contacts;
+```
+
+Si una cuenta dedicada anterior conserva permisos generales sobre la base, revisá las concesiones y acotalas desde la sesión administrativa. El ejemplo usa la base `contacts` y la cuenta `'app'@'%'`. Ejecutá el `REVOKE` solo si `SHOW GRANTS` confirma ese alcance. Luego volvé a iniciar la aplicación con Docker Compose.
+
+```sql
+SHOW GRANTS FOR 'app'@'%';
+GRANT SELECT, DELETE, INSERT (name, email, phone), UPDATE (name, email, phone)
+    ON `contacts`.contacts TO 'app'@'%';
+REVOKE ALL PRIVILEGES ON `contacts`.* FROM 'app'@'%';
+SHOW GRANTS FOR 'app'@'%';
+```
 
 Cadena de suministro
 --------------------
 
-CI ejecuta `composer audit --locked` sobre las dependencias de producción y desarrollo y `npm audit --package-lock-only` sobre el entorno de testing. Cada auditoría corre una vez por ejecución del workflow. Las actions están fijadas a los SHA completos de las versiones indicadas en sus comentarios. El token conserva solo `contents: read` y el checkout se realiza con `persist-credentials: false`. [Fijación de actions por SHA](https://docs.github.com/en/actions/reference/security/secure-use#pin-actions-to-a-full-length-commit-sha)
+CI ejecuta `composer audit --locked` sobre las dependencias PHP y `npm audit --package-lock-only` sobre el entorno de testing. Las actions están fijadas por SHA completo y el checkout usa `persist-credentials: false`. El permiso por defecto es `contents: read`. El job que busca un PR abierto se limita a `pull-requests: read`. [Fijación de actions por SHA](https://docs.github.com/en/actions/reference/security/secure-use#pin-actions-to-a-full-length-commit-sha)
 
 Swagger UI 5.36.0 se distribuye desde el paquete oficial `swagger-ui-dist`. Se verificó la integridad SHA-512 del archivo npm y se conservaron la licencia Apache 2.0, el aviso original y las licencias del bundle. El 4 de diciembre de 2026, OSV y GitHub Advisory Database no devolvieron avisos para la versión distribuida. Esa consulta cubre los registros publicados para el paquete y su versión. [Recursos locales](../public/assets/third-party/README.md)
 
@@ -58,7 +129,7 @@ Trivy 0.77.0 escaneó la imagen de producción local `linux/arm64`, basada en De
 
 El informe inicial contiene **1.744 pares de paquete y aviso**, correspondientes a 1.531 CVE únicos. Trivy clasificó 3 como críticos, 150 como altos, 829 como medios, 377 como bajos y 385 sin severidad determinada. Los paquetes Composer instalados en la imagen tuvieron cero avisos. Tres pares tienen una versión corregida informada, uno alto y dos bajos. Se incluyeron todas las severidades y los avisos sin corrección.
 
-El reescaneo manual de la candidata corregida usó la misma base de avisos. CVE-2026-124851 fue el único par retirado y no aparecieron avisos nuevos. Quedaron **1.743 pares y 1.530 CVE únicos**, con 3 críticos, 149 altos, 829 medios, 377 bajos y 385 sin severidad determinada. La candidata pasó las 76 pruebas de API con 2.987 aserciones y los smoke tests de Apache y recuperación de MySQL.
+El reescaneo manual de la candidata corregida usó la misma base de avisos. CVE-2026-124851 fue el único par retirado y no aparecieron avisos nuevos. Quedaron **1.743 pares y 1.530 CVE únicos**, con 3 críticos, 149 altos, 829 medios, 377 bajos y 385 sin severidad determinada.
 
 | Componente | Evaluación y seguimiento |
 |---|---|
@@ -134,6 +205,8 @@ Revisá `path` y los demás campos de ambos registros. En la búsqueda, buscá e
 
 Verificación del dominio
 ------------------------
+
+La comprobación de lectura del 4 de diciembre de 2026 confirmó la redirección de HTTP a HTTPS y la respuesta de `/health` en el dominio de la entrega. Las respuestas HTTPS comprobadas no incluían HSTS. La revisión de los logs del proxy se realiza por separado.
 
 Ejecutá estos GET contra el dominio efectivo **después del despliegue**. La primera solicitud muestra la redirección sin seguirla. Las solicitudes HTTPS verifican el certificado con la configuración normal de curl.
 

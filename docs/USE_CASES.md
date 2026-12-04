@@ -3,12 +3,12 @@ Casos de uso e interacciones
 
 El actor es cualquier visitante de la demo pública. Puede usar todos los flujos con datos ficticios sin iniciar sesión.
 
-Caso de uso 01: Registrar contacto
-----------------------------------
+Registrar un contacto
+---------------------
 
-Precondición: formulario disponible. El usuario proporciona nombre, email y opcionalmente teléfono. El cliente valida y envía los datos por AJAX; el servidor valida nuevamente y persiste en MySQL. El resultado exitoso devuelve el contacto creado, limpia el formulario y actualiza el listado en la primera página.
+Con el formulario disponible, el visitante ingresa nombre, email y, opcionalmente, celular. El cliente valida y envía los datos por AJAX. El servidor vuelve a validar antes de guardar en MySQL. Tras confirmar el alta, la interfaz limpia el formulario y actualiza la primera página.
 
-Flujos alternativos: campos inválidos, email o teléfono duplicado, error interno, error de red y alta exitosa con fallo posterior de actualización. Mantener datos ante rechazo del alta; si el resultado del POST es incierto, no reenviar automáticamente y ofrecer consultar el listado antes de reintentar.
+Ante un rechazo del alta se conservan los campos ingresados. Si se pierde la respuesta al POST, la interfaz ofrece consultar el directorio antes de volver a enviar. Si el alta se confirmó y falla la actualización del listado, se reintenta solo el listado.
 
 ```mermaid
 sequenceDiagram
@@ -73,8 +73,8 @@ sequenceDiagram
     end
 ```
 
-Caso de uso 02: Consultar contactos
-----------------------------------
+Consultar contactos
+-------------------
 
 El visitante abre la aplicación o cambia de página. La interfaz solicita hasta ocho contactos, renderiza los resultados y actualiza los controles de paginación sin recargar. Si no hay resultados, muestra un estado vacío. Si falla la consulta, informa el problema y permite reintentar.
 
