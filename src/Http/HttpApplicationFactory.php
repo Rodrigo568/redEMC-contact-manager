@@ -7,7 +7,7 @@ namespace App\Http;
 use App\Controller\ContactController;
 use App\Controller\ContactItemController;
 use App\Controller\HealthController;
-use App\Controller\HomeController;
+use App\Controller\StaticFileController;
 use App\Http\Middleware\RequestLoggingMiddleware;
 use App\Http\Middleware\SecurityHeadersMiddleware;
 use App\Repository\ContactRepository;
@@ -53,8 +53,19 @@ final class HttpApplicationFactory
             $contactWriteRequest,
         );
         $item = new ContactItemController($contactService, $contactWriteRequest, $json, $errors, $responses);
+        $views = dirname(__DIR__) . '/View';
+        $html = 'text/html; charset=utf-8';
         $router = new Router([
-            '/' => ['GET' => new HomeController($responses, $streams)],
+            '/' => ['GET' => new StaticFileController($responses, $streams, $views . '/contacts.html', $html)],
+            '/docs' => ['GET' => new StaticFileController($responses, $streams, $views . '/api-docs.html', $html)],
+            '/docs/openapi.yaml' => [
+                'GET' => new StaticFileController(
+                    $responses,
+                    $streams,
+                    dirname(__DIR__, 2) . '/docs/openapi.yaml',
+                    'application/yaml; charset=utf-8',
+                ),
+            ],
             '/health' => ['GET' => new HealthController($databaseReady, $json)],
             '/api/contacts' => ['GET' => $contacts, 'POST' => $contacts],
         ], $errors, [

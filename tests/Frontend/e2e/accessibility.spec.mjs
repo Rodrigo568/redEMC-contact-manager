@@ -19,17 +19,16 @@ test('supports keyboard navigation, persistence and system theme changes', async
     const menu = page.getByRole('menu', { name: 'Tema' });
     await expect(root).toHaveCSS('color-scheme', 'light');
 
-    const skip = page.getByRole('link', { name: 'Ir al contenido' });
-    let tab = 'Tab';
-    await page.keyboard.press(tab);
-    if (browserName === 'webkit' && !await skip.evaluate((link) => link === document.activeElement)) {
-        // WebKit can reserve plain Tab for a subset of controls according to platform settings.
-        tab = 'Alt+Tab';
-        await page.reload();
-        await expect(trigger).toBeVisible();
-        await page.keyboard.press(tab);
+    const fields = form(page);
+    await expect(fields.name).toBeEnabled();
+    for (const field of [fields.name, fields.email, fields.phone]) {
+        await page.keyboard.press('Tab');
+        await expect(field).toBeFocused();
     }
-    await expect(skip).toBeFocused();
+    // WebKit can reserve plain Tab for text fields according to platform settings.
+    const tab = browserName === 'webkit' ? 'Alt+Tab' : 'Tab';
+    await page.keyboard.press(tab);
+    await expect(fields.submit).toBeFocused();
     await page.keyboard.press(tab);
     await expect(trigger).toBeFocused();
     await trigger.press('Enter');

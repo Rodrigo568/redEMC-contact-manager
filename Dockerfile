@@ -22,6 +22,7 @@ COPY composer.json composer.lock ./
 RUN composer install --no-interaction --prefer-dist --no-scripts \
     && composer check-platform-reqs
 COPY src/ src/
+COPY docs/openapi.yaml docs/openapi.yaml
 
 FROM base AS production-dependencies
 COPY composer.json composer.lock ./
@@ -39,6 +40,7 @@ RUN apt-get purge -y --auto-remove $PHPIZE_DEPS curl xz-utils \
 COPY --from=production-dependencies /app/vendor/ vendor/
 COPY src/ src/
 COPY public/ public/
+COPY docs/openapi.yaml docs/openapi.yaml
 COPY docker/apache.conf /etc/apache2/sites-available/000-default.conf
 COPY docker/php.ini /usr/local/etc/php/conf.d/app.ini
 COPY --chmod=755 docker/start.sh /usr/local/bin/start-app

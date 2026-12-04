@@ -1,0 +1,37 @@
+body {
+    margin: 0;
+    background: #fafafa;
+    color: #172033;
+    font-family: system-ui, sans-serif;
+}
+
+.docs-container {
+    box-sizing: border-box;
+    width: min(calc(100% - 40px), 1420px);
+    margin-inline: auto;
+}
+
+.docs-header {
+    border-bottom: 1px solid #dce2ec;
+    background: #fff;
+}
+
+.docs-navigation {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    column-gap: 1rem;
+    min-height: 3.25rem;
+    font-size: .875rem;
+}
+
+.docs-navigation a {
+    padding-block: .75rem;
+    color: #253fd5;
+    text-underline-offset: .2em;
+}
+
+.swagger-ui .info {
+    margin-block: 1.5rem;
+}

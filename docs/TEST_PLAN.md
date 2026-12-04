@@ -49,4 +49,6 @@ Controles de calidad
 
 El trabajo `http-tests` verifica PSR-4 con Composer, PSR-12 con PHP_CodeSniffer y ejecuta PHPStan a nivel 10 sobre `src/`, `public/` y `tests/`, incluidas las utilidades PHP de las pruebas. La configuración se aplica sin supresiones y se puede ejecutar localmente con los comandos del [README](../README.md).
 
+El mismo trabajo valida `docs/openapi.yaml` con `openapi-spec-validator`. PHPUnit verifica que ambas rutas de documentación funcionen sin MySQL, que el YAML coincida con el archivo versionado y que la CSP de imágenes se limite a la vista de Swagger UI. La verificación en navegador cubre los recursos locales y Try it out con Apache y MySQL aislados, incluido el uso de `ETag` e `If-Match`.
+
 El workflow de CI incluye las suites unitaria y HTTP sin MySQL, la integración de persistencia, la suite de la API y los smoke tests de sintaxis, disponibilidad y recuperación. El frontend agrega la paridad en 70 casos con los validadores de JavaScript y PHP y una matriz E2E que ejecuta dos tamaños por navegador contra Apache y MySQL aislados. Los análisis con axe cubren estados representativos y complementan la evaluación manual. Los artefactos de fallos usan exclusivamente los datos ficticios de las pruebas.

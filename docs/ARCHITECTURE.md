@@ -52,6 +52,8 @@ El router resuelve rutas exactas por método y devuelve 404 para rutas desconoci
 
 La composición registra siempre el recurso individual. El router busca primero la ruta exacta, luego un prefijo registrado con un único segmento final variable. Envía el segmento como atributo PSR-7 al controlador y registra la plantilla de la ruta. `ContactWriteRequest` comparte la lectura acotada de JSON y el control de origen entre el alta y la gestión individual.
 
+`GET /docs` entrega la vista de Swagger UI y `GET /docs/openapi.yaml` sirve el archivo versionado. Ambas rutas usan el mismo controlador de archivos que `GET /`, con rutas de archivo fijas, y no abren una conexión a MySQL. La imagen de producción incorpora el contrato y los recursos locales de Swagger UI. El servidor declarado en OpenAPI es relativo al origen.
+
 Apache limita el cuerpo HTTP a 16 KiB. PHP mantiene el límite de 8 KiB para JSON y lee el cuerpo desde `php://input`, con el procesamiento automático de formularios y archivos desactivado. Las respuestas de Apache, incluidos los rechazos de infraestructura, pueden quedar fuera del contrato de errores de PHP.
 
 En el navegador, `contact-menu.js` maneja el menú de fila y `contact-actions.js` el diálogo y su estado. `contact-fields.js` comparte la presentación de errores del registro y la edición. El módulo de API envía la etiqueta recibida del detalle, y el directorio reutiliza su mecanismo de cancelación y renovación de páginas después de una escritura.
