@@ -97,7 +97,7 @@ Compose crea la cuenta de ejecución al inicializar el volumen, después de apli
 
 MVC con Service y Repository en lugar de un framework completo: facilita probar reglas de negocio y persistencia de manera independiente, a cambio de más componentes. No implementar un framework HTTP propio completo.
 
-La búsqueda parcial con comodín inicial no permite un recorrido por rango en los índices de los campos de búsqueda. El optimizador puede elegir el índice de orden para recuperar una página, según el volumen y la selectividad. El conteo exacto y el uso de `OFFSET` tienen un costo que aumenta con el volumen y la profundidad de la página. Se conservan los índices actuales y se revisa el plan con datos ficticios antes de considerar optimizaciones.
+La búsqueda parcial con comodín inicial no permite un recorrido por rango en los índices de los campos de búsqueda. Con 20.000 contactos de prueba, MySQL recorrió la tabla para el conteo filtrado y usó el índice de orden para obtener las primeras ocho coincidencias. En la última página sin filtro eligió recorrer y ordenar la tabla. El p95 HTTP fue de hasta 9,59 ms en ese conjunto local. Las mediciones respaldan conservar las consultas y los índices actuales para la demo. [Metodología y resultados](TEST_PLAN.md#rendimiento-de-consultas)
 
 La demo pública permite realizar todas las operaciones de contactos sin autenticación ni autorización. Se reserva a datos ficticios. Para trabajar con datos reales hace falta incorporar autenticación y aplicar autorización por contacto y operación antes de acceder al repositorio.
 

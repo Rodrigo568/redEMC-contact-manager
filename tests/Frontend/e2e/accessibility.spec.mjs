@@ -10,7 +10,7 @@ async function axeCheck(page, label) {
     expect(findings, label).toEqual([]);
 }
 
-test('supports keyboard navigation, persistence and system theme changes', async ({ page, browserName }) => {
+test('supports keyboard navigation, persistence and system theme changes', { tag: '@critical' }, async ({ page, browserName }) => {
     seedContacts();
     await page.emulateMedia({ colorScheme: 'dark' });
     await page.goto('/');
@@ -78,7 +78,7 @@ test('checks both themes, the menu and validation errors with axe', async ({ pag
     await axeCheck(page, 'dark validation errors');
 });
 
-test('keeps long rows and numbered pagination inside responsive viewports', async ({ page }) => {
+test('keeps long rows and numbered pagination inside responsive viewports', { tag: '@critical' }, async ({ page }) => {
     const contacts = catalog(41);
     contacts.at(-1).name = 'María José Fernández de la Cruz y González del Valle';
     contacts.at(-1).email = 'maria.jose+seguimiento.de.contactos@directorio-de-prueba.example.invalid';

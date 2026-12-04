@@ -1,14 +1,43 @@
 name: CI
 on:
   push:
-    branches: [main]
+    branches: ['**']
   pull_request:
     branches: [main]
+  workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || (github.event_name == 'workflow_dispatch' && github.run_id) || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref != 'refs/heads/main') }}
 jobs:
+  work-branch:
+    if: github.event_name == 'push' && github.ref != 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      pull-requests: read
+    outputs:
+      run: ${{ steps.check.outputs.run }}
+    steps:
+      - name: Check whether a pull request already runs CI
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          if pulls=$(gh api --method GET "repos/$REPOSITORY/pulls" --field state=open \
+            --field base=main --field "head=$OWNER:$BRANCH" --jq length) && [[ "$pulls" != 0 ]]; then
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+
   bootstrap-smoke:
-    runs-on: ubuntu-latest
+    if: github.event_name != 'push' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -34,7 +63,9 @@ jobs:
         run: docker compose down -v
 
   http-tests:
-    runs-on: ubuntu-latest
+    needs: work-branch
+    if: ${{ !cancelled() && needs.work-branch.outputs.run != 'false' }}
+    runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -62,7 +93,8 @@ jobs:
         run: docker compose -f compose.test.yaml down
 
   persistence-integration:
-    runs-on: ubuntu-latest
+    if: github.event_name != 'push' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -78,7 +110,8 @@ jobs:
         run: docker compose -f compose.test.yaml down
 
   api-integration:
-    runs-on: ubuntu-latest
+    if: github.event_name != 'push' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
     timeout-minutes: 12
     env:
       COMPOSE_PROJECT_NAME: redemc-contact-api-test
@@ -96,7 +129,9 @@ jobs:
         run: docker compose -f compose.test.yaml --profile api down --volumes
 
   validation-parity:
-    runs-on: ubuntu-latest
+    needs: work-branch
+    if: ${{ !cancelled() && needs.work-branch.outputs.run != 'false' }}
+    runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -113,12 +148,14 @@ jobs:
         run: npm --prefix tests/Frontend audit --package-lock-only
 
   frontend-e2e:
-    runs-on: ubuntu-latest
+    needs: work-branch
+    if: ${{ !cancelled() && needs.work-branch.outputs.run != 'false' }}
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        browser: [chromium, firefox, webkit]
+        browser: ${{ fromJSON((github.event_name != 'push' || github.ref == 'refs/heads/main') && '["chromium", "firefox", "webkit"]' || '["chromium"]') }}
     defaults:
       run:
         working-directory: tests/Frontend
@@ -134,9 +171,27 @@ jobs:
       - name: Install test dependencies
         run: npm ci
       - name: Install browser and system dependencies
-        run: npm exec -- playwright install --with-deps "${{ matrix.browser }}"
+        env:
+          BROWSER: ${{ matrix.browser }}
+        run: |
+          options=()
+          if [[ "$BROWSER" == chromium ]]; then
+            options+=(--only-shell)
+          fi
+          if ! npm exec -- playwright install-deps --dry-run "$BROWSER"; then
+            options+=(--with-deps)
+          fi
+          npm exec -- playwright install "${options[@]}" "$BROWSER"
       - name: Run desktop and mobile tests against isolated Apache and MySQL
-        run: npm run test:e2e -- --project="${{ matrix.browser }}" --project="${{ matrix.browser }}-mobile"
+        env:
+          BROWSER: ${{ matrix.browser }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          options=(--project="$BROWSER" --project="$BROWSER-mobile")
+          if [[ "$BROWSER" != chromium && "$EVENT" != workflow_dispatch ]]; then
+            options+=(--grep @critical)
+          fi
+          npm run test:e2e -- "${options[@]}"
       - name: Upload failure traces, screenshots and logs
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
