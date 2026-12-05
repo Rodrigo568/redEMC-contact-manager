@@ -66,7 +66,7 @@ sequenceDiagram
                     R-->>S: Excepción
                     S-->>C: Error interno
                     C-->>V: 500 + mensaje genérico
-                    V-->>U: Alta confirmada; reintentar solo consulta
+                    V-->>U: Alta confirmada, reintentar solo consulta
                 end
             end
         end
